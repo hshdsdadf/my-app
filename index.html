@@ -28,6 +28,19 @@
   #picker .card .cap { font-size: 7px; line-height: 1.7; margin-top: 8px; color: #cfe0ff; }
   #picker .card .cap b { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; border: 1px solid #000; }
   #picker .hint { font: 8px 'Press Start 2P', monospace; color: #9fb4d8; text-align: center; }
+  #pwr { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; background: radial-gradient(ellipse at center, rgba(255,200,0,0) 42%, rgba(255,140,0,.42) 100%); }
+  #flash { position: fixed; inset: 0; pointer-events: none; z-index: 6; opacity: 0; background: #fff8d0; }
+  .trk { position: fixed; transform: translate(-50%, -50%); font: 28px 'Press Start 2P', monospace; color: #ffe14a; z-index: 8; pointer-events: none; white-space: nowrap; text-shadow: 4px 4px 0 #c0392b, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000; animation: trkPop 1.2s cubic-bezier(.2,1.5,.4,1) forwards; }
+  @keyframes trkPop { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.2) rotate(-14deg); } 14% { opacity: 1; transform: translate(-50%,-50%) scale(1.6) rotate(6deg); } 28% { transform: translate(-50%,-50%) scale(1) rotate(-3deg); } 80% { opacity: 1; transform: translate(-50%,-62%) scale(1) rotate(-3deg); } 100% { opacity: 0; transform: translate(-50%,-95%) scale(1.1) rotate(-3deg); } }
+  #tdb { font-size: min(34px, 7.6vw); }
+  .tdl { display: inline-block; animation: tdLetter .7s cubic-bezier(.2,1.8,.4,1) both, tdHue 1.4s linear infinite; }
+  @keyframes tdLetter { 0% { opacity: 0; transform: translateY(-70px) scale(.3) rotate(-30deg); } 100% { opacity: 1; transform: none; } }
+  @keyframes tdHue { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
+  .tds { margin-top: 18px; font-size: .5em; color: #fff; text-align: center; opacity: 0; animation: tdSub .5s ease-out .9s forwards; }
+  @keyframes tdSub { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  #rays { position: fixed; left: 50%; top: 32%; width: 220vmax; height: 220vmax; margin: -110vmax 0 0 -110vmax; pointer-events: none; z-index: 5; border-radius: 50%; background: repeating-conic-gradient(rgba(255,225,74,.30) 0 8deg, rgba(255,225,74,0) 8deg 16deg); -webkit-mask-image: radial-gradient(circle, #000 0, rgba(0,0,0,0) 32%); mask-image: radial-gradient(circle, #000 0, rgba(0,0,0,0) 32%); animation: raySpin 3.4s linear forwards, rayFade 3.4s ease-out forwards; }
+  @keyframes raySpin { to { transform: rotate(90deg); } }
+  @keyframes rayFade { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
 </style>
 </head>
 <body>
@@ -239,6 +252,7 @@ let PITCH = 0.95, DIST = 62;   // camera angle / distance: these are the origina
 let face = Math.PI, walk = 0, last = 0, amp = 0;
 
 /* ---------- hike: drag back on the screen ---------- */
+let runT = 0;   // seconds since the handoff: the linebackers and safeties need a beat to read a run
 let play = 'pre', snapT = 0, heldT = 0, th = 0, flyT = 0, landed = false, aiming = false, queued = false, aimA = Math.PI, aimP = 0, sA = Math.PI, sP = 0, fw = 0, restT = 0;   // pre -> snap -> held -> fly
 const vel = new THREE.Vector3(), LAND = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3(), ND = 30, arcT = new Array(30).fill(0);
 let bounced = false, camD = DIST;
@@ -322,11 +336,11 @@ function bounce() {
     restQ.setFromEuler(_e.set(0, yaw, 0));
   }
 }
-const p0 = new THREE.Vector3(), tmp = new THREE.Vector3(), CATCH = new THREE.Vector3(0, 1.1, 1.45), THROWP = new THREE.Vector3(-1.4, 2.95, 0.15), CARRY = new THREE.Vector3(-1.0, 1.35, 0.4);   // CARRY: ball tucked against the right arm
+const _hv = new THREE.Vector3(), TUCK = new THREE.Vector3(-0.95, 1.3, 0.55), p0 = new THREE.Vector3(), tmp = new THREE.Vector3(), CATCH = new THREE.Vector3(0, 1.1, 1.45), THROWP = new THREE.Vector3(-1.4, 2.95, 0.15), CARRY = new THREE.Vector3(-1.0, 1.35, 0.4);   // CARRY: ball tucked against the right arm
 ball.rotation.order = 'YXZ';
 function hike() {
   if (play !== 'pre' || pickerOpen) return;
-  mate.updateMatrixWorld(true); ball.getWorldPosition(p0); scene.add(ball); play = 'snap'; snapT = 0; startRush(); PAIRS.forEach(p => p.WS.st = 'route');
+  mate.updateMatrixWorld(true); ball.getWorldPosition(p0); scene.add(ball); play = 'snap'; snapT = 0; runT = 0; startRush(); PAIRS.forEach(p => p.WS.st = 'route'); if (curPlay && curPlay.runPlay) setActive(4);
 }
 function resetPlay() {
   retDB = null;
@@ -370,10 +384,10 @@ cv.addEventListener('pointermove', e => {
   const dx = e.clientX - dsx, dy = e.clientY - dsy, len = Math.hypot(dx, dy), RNG = Math.max(150, Math.min(RW, RH) * 0.42);
   if (play === 'pre' && dy > 18) hike();
   if (play === 'run') {   // retro-bowl style: each swipe left / right is a quick juke to that side while he keeps running straight
-    if (WS.lx !== null) { const d = e.clientX - WS.lx; WS.acc = Math.sign(d) === Math.sign(WS.acc) ? WS.acc + d : d; if (Math.abs(WS.acc) > 18 && WS.jt <= 0) { WS.jd = Math.sign(WS.acc); WS.ju = 0; WS.jt = 0.4; WS.acc = 0; } }
+    if (WS.lx !== null) { const d = e.clientX - WS.lx; WS.acc = Math.sign(d) === Math.sign(WS.acc) ? WS.acc + d : d; if (Math.abs(WS.acc) > 18 && WS.jt <= 0) { WS.jd = Math.sign(WS.acc); WS.ju = 0; WS.jt = 0.4; WS.acc = 0; WS.holdT = -0.4; } }
     WS.lx = e.clientX; return;
   }
-  if (play === 'pre' || play === 'fly' || play === 'sack') return;
+  if (play === 'pre' || play === 'fly' || play === 'sack' || (curPlay && curPlay.runPlay)) return;
   if (len > 30) { aimA = Math.atan2(-dx, -dy); aimP = Math.min(1, (len - 30) / RNG); if (!aiming) { aiming = true; sA = aimA; sP = aimP; } }   // slingshot: aim opposite the pull
   else if (len < 18) aiming = false;   // pull back to the middle to cancel
 });
@@ -382,7 +396,8 @@ function endDrag(e) {
   if (aiming && play === 'held') throwBall(); else if (aiming && play === 'snap') queued = true; else aiming = false;
 }
 cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
-addEventListener('keydown', e => { if (e.key === ' ') hike(); else if (e.key.toLowerCase() === 'r') resetPlay(); else if (e.key.toLowerCase() === 'b') togglePass(); });
+addEventListener('keyup', e => { if (e.key.toLowerCase() === 't') keys.t = false; });
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 't') keys.t = true; if (e.key === ' ') hike(); else if (e.key.toLowerCase() === 'r') resetPlay(); else if (e.key.toLowerCase() === 'b') togglePass(); });
 /* ---------- OL vs DL: physics pass-block battle ---------- */
 const lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const mkRig = g => { const b = g.children[0]; return { g, b, head: b.children[b.children.length - 1], legs: [g.children[1], g.children[2]], fa: g.children[4], pa: g.children[5], gP: g.children[6], gF: g.children[7] }; };
@@ -577,7 +592,7 @@ function rbStep(dt) {
   if (play === 'pre') { if (typeof RBPAIR !== 'undefined') { RBPAIR.wr.visible = false; RBPAIR.wrShadow.visible = false; } rbBody.rotation.x = RBA + Math.sin(last / 500 + 2.3) * 0.01; return; }
   if (!RBS.on) { RBS.on = true; rb.visible = false; rbR.visible = true; rbR.position.set(RBP.x, 0, RBP.z); rbRLegs.forEach((L, i) => { L.position.set((i ? 1 : -1) * 0.35, 0.6, 0); }); }
   const ang = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-  if (curPlay && curPlay.rbRoll) {   // the RB runs his route as a real receiver (RBPAIR): hide the blocking models, show the receiver, and keep RBP on him
+  if (curPlay && (curPlay.rbRoll || curPlay.runPlay)) {   // the RB runs his route as a real receiver (RBPAIR): hide the blocking models, show the receiver, and keep RBP on him
     rb.visible = false; rbR.visible = false; RBPAIR.wr.visible = true; RBPAIR.wrShadow.visible = true;
     RBP.x = RBPAIR.WS.x; RBP.z = RBPAIR.WS.z; return;
   }
@@ -643,11 +658,17 @@ const GOALZ = (GT - H / 2) * U;   // goal line of the end zone he's running at (
 function awardTD(w) {
   nextLZ = LZ0;   // touchdown: back to the original spot
 
-  score += 6; shk = Math.max(shk, 0.5);
-  const b = document.createElement('div'); b.id = 'tdb'; b.textContent = 'TOUCHDOWN!'; document.body.appendChild(b); setTimeout(() => b.remove(), 2200);
-  dust({ x: w.x, z: w.z }, 12, 4);
+  score += 6; shk = Math.max(shk, 1.1); slowT = SLOWD; zp = 1;
+  const rays = document.createElement('div'); rays.id = 'rays'; document.body.appendChild(rays); setTimeout(() => rays.remove(), 3500);
+  const b = document.createElement('div'); b.id = 'tdb'; b.style.animationDuration = '3.4s';
+  'TOUCHDOWN!'.split('').forEach((ch, i) => { const s = document.createElement('span'); s.className = 'tdl'; s.textContent = ch; s.style.animationDelay = (i * 0.06) + 's, ' + (i * 0.08) + 's'; b.appendChild(s); });
+  const sub = document.createElement('div'); sub.className = 'tds'; sub.textContent = '+6   SCORE ' + score; b.appendChild(sub);
+  document.body.appendChild(b); setTimeout(() => b.remove(), 3500);
+  dust({ x: w.x, z: w.z }, 14, 6); tdStart(w);
+  try { if (navigator.vibrate) navigator.vibrate([40, 40, 40, 40, 120]); } catch (e) {}
 }
 function makePair(WRX, idx, opts) {   // one receiver + the DB covering him; everything below is per-pair
+let OUT = false;   // true: this pair's defender isn't in the play
 const ZO = opts && opts.zo !== undefined ? opts.zo : 1.5;   // how far behind the line he starts (the RB starts in the backfield)
 /* ---------- wide receiver: far right, out by the numbers, in a WR stance (staggered feet, knees bent, leaning forward, hands ready) ---------- */
 const wr = duck.clone(); wr.position.set(WRX, 0, (LZ + ZO)); wr.rotation.set(0, Math.PI + (idx === 3 ? 0 : 0.12) * Math.sign(WRX), 0); wr.scale.x *= 0.82; wr.scale.z *= 0.9; scene.add(wr);   // faces the defense, turned a touch toward the QB
@@ -669,7 +690,7 @@ function wrStance() {
   wrBody.rotation.set(WA, 0, 0); wrBody.position.set(0, -0.1, 0.05);
 }
 function resetWR() {
-  wrHead.rotation.y = 0; Object.assign(WS, { st: 'idle', rt: 0, blkTgt: null, bc: 0, eng: false, engT: 0, x: WRX, z: (LZ + ZO), vx: 0, vz: 0, k: 0, ph: 0, f: Math.PI + (idx === 3 ? 0 : 0.12) * Math.sign(WRX), steer: 0, swipe: 0, jd: 0, ju: 1, dv: null, dived: false, scored: false, tk: null, reach: 0, look: 0, sv: 0, imp: 0, lx: null, tx: null, acc: 0, jt: 0, el: 0 });
+  wrHead.rotation.y = 0; Object.assign(WS, { st: 'idle', rt: 0, blkTgt: null, bc: 0, eng: false, engT: 0, x: WRX, z: (LZ + ZO), vx: 0, vz: 0, k: 0, ph: 0, f: Math.PI + (idx === 3 ? 0 : 0.12) * Math.sign(WRX), steer: 0, swipe: 0, jd: 0, ju: 1, dv: null, dived: false, scored: false, tk: null, reach: 0, look: 0, sv: 0, imp: 0, lx: null, tx: null, acc: 0, jt: 0, el: 0, trkR: null, trkCd: 0, holdT: 0, trkK: 0, truck: false });
   wr.position.set(WRX, 0, (LZ + ZO)); wr.rotation.set(0, WS.f, 0); wrStance();
 }
 function wrTD() { WS.st = 'td'; WS.td = 0; WS.sv = 0; WS.jd = 0; awardTD(WS); }   // crossed the goal line with the ball
@@ -699,6 +720,31 @@ function wrCatch() {   // ball hits the hands: tuck it and take off
   wrBody.add(ball); ball.position.set(-0.95, 1.3, 0.55); ball.scale.setScalar(1); ball.rotation.set(0.15, 0, -0.2);   // tucked against his ribs, riding with the body
   play = 'run'; setActive(idx); WS.st = 'run'; WS.swipe = 0; WS.lx = null; WS.acc = 0; aiming = false; queued = false; popText('CAUGHT!', '#6dff7a', WS.x, WS.z);
 }
+/* ---------- truck: hold the screen while running and the carrier lowers his shoulder. Each defender who gets a hand on him rolls once: bigger carrier / smaller defender / head-on hit / speed / fewer defenders around = he's run over */
+function truckTry(W, d, md, mc) {   // true = the tackle doesn't happen (he ran the defender over)
+  if (!W.truck) return false;
+  if (!W.trkR) W.trkR = new Map();
+  if (W.trkCd > 0) return true;   // just ran somebody over: a beat of free running through the traffic
+  if (W.trkR.has(d)) { const r = W.trkR.get(d); if (r && !(d.trk > 0) && !(d.blkT > 0)) W.trkR.delete(d); else return r; }   // already rolled for this one (he's back up: roll again)
+  const sp = Math.hypot(W.vx, W.vz) || 1, rx = d.x - W.x, rz = d.z - W.z, rl = Math.hypot(rx, rz) || 1;
+  const front = (W.vx * rx + W.vz * rz) / (sp * rl), closing = Math.max(0, -((d.vx || 0) * rx + (d.vz || 0) * rz) / rl);   // front: 1 = right in his path, 0 = from the side, <0 = from behind
+  let crowd = 0; const all = PAIRS.map(p => p.DB).concat(MLBS.map(o => o.ML), men.filter(m => m.isDL));
+  for (const o of all) if (o !== d && !(o.trk > 0) && !o.tkl && o.st !== 'out' && Math.hypot(o.x - W.x, o.z - W.z) < 4) crowd++;   // gang tackles are hard to run through
+  let p = 0.32 + 1.1 * (mc / md - 1) + 0.3 * (front - 0.55) + 0.025 * (sp - 9) - 0.03 * Math.max(0, closing - 4);
+  if (front < 0.15) p *= 0.25;
+  p = clamp(p / (1 + 0.5 * crowd), 0.05, 0.9);
+  const win = Math.random() < p; W.trkR.set(d, win);
+  if (win) {
+    if (d.isDL) d.blkT = 1.2; else { d.trk = d.trkT = 0.9 + Math.random() * 0.5; d.tf = Math.atan2(W.vx, W.vz); }
+    d.vx = W.vx * 0.95; d.vz = W.vz * 0.95; W.trkHit = 0.45; W.trkCd = 0.35; W.vx *= 0.85; W.vz *= 0.85;
+    fxHit(W, d);
+  }
+  return win;
+}
+function wrHandoff() {   // the QB hands it off: the ball moves from his hands into the RB's arm and he's the ball carrier
+  ball.getWorldPosition(_hv); wr.updateMatrixWorld(true); wrBody.add(ball); wrBody.worldToLocal(_hv); ball.position.copy(_hv); ball.scale.setScalar(1); ball.rotation.set(0.15, 0, -0.2);
+  WS.hoT = 0.25; play = 'run'; setActive(idx); WS.st = 'run'; WS.swipe = 0; WS.lx = null; WS.acc = 0; aiming = false; queued = false;
+}
 function wrStep(dt) {
   wrStepInner(dt);
   const D = WS.st === 'dive' && WS.dv, T = WS.st === 'tackled' && WS.tk, dir = D ? [D.dx, D.dz] : T ? [T.nx, T.nz] : null;   // stretches along the ground while he's laid out
@@ -713,9 +759,9 @@ function wrStepInner(dt) {
     WS.f += ang(0, WS.f) * (1 - Math.exp(-dt * 6));   // turns to face the camera
     wrBody.rotation.set(0.1, 0, 0); wrBody.position.set(0, 0, 0);
     wrLegs.forEach((L, i) => { L.rotation.x *= 0.8; L.position.set((i ? 1 : -1) * 0.35, 0.6, 0); });
-    wrWings.forEach((w, i) => { w.rotation.x = -2.7; w.rotation.z = (i ? 1 : -1) * 0.25; w.position.set((i ? 1 : -1) * 1.15, 1.5, 0.1); });
-    wr.rotation.set(0, WS.f, 0); wr.position.set(WS.x, Math.abs(Math.sin(WS.td * 8)) * 1.1, WS.z);
-    if (WS.td > 2.4) resetPlay();
+    wrWings.forEach((w, i) => { w.rotation.x = -2.7 + Math.sin(WS.td * 13 + i * Math.PI) * 0.35; w.rotation.z = (i ? 1 : -1) * (0.25 + 0.15 * Math.sin(WS.td * 9)); w.position.set((i ? 1 : -1) * 1.15, 1.5, 0.1); });
+    wr.rotation.set(0, WS.f + (WS.td < 0.9 ? Math.PI * 2 * ease(WS.td / 0.9) : 0), 0); wr.position.set(WS.x, Math.abs(Math.sin(WS.td * 8)) * 1.1 + (WS.td < 0.9 ? Math.sin(Math.PI * WS.td / 0.9) * 1.5 : 0), WS.z);   // victory twirl, then bouncing
+    if (WS.td > 3.4) resetPlay();
     return;
   }
   if (WS.st === 'tackled') {   // goes down like the QB does
@@ -764,8 +810,16 @@ function wrStepInner(dt) {
     return;
   }
   let dvx = 0, dvz = -11.5, speedCap = 14;   // route: straight at the end zone (-z)
+  const RUNP = !!(curPlay && curPlay.runPlay), blockMode = play === 'run' || (RUNP && (play === 'snap' || play === 'held'));   // run play: everybody who isn't the ball carrier blocks from the snap
+  if (WS.hoT > 0) { WS.hoT -= dt; ball.position.lerp(TUCK, 1 - Math.exp(-dt * 22)); }   // the ball settles from the QB's hands into the RB's arm after a handoff
+  if (WS.st === 'run') { const held = dragId !== null || keys.t; WS.holdT = held ? (WS.holdT || 0) + dt : 0; WS.truck = held && WS.holdT > 0.12 && WS.jt <= 0; } else WS.truck = false;   // holding the screen (or T) = truck
+  WS.trkK = (WS.trkK || 0) + ((WS.truck ? 1 : 0) - (WS.trkK || 0)) * (1 - Math.exp(-dt * 12)); if (WS.trkCd > 0) WS.trkCd -= dt; if (WS.truck) { WS.trkDust = (WS.trkDust || 0) - dt; if (WS.trkDust <= 0) { WS.trkDust = 0.07; dust({ x: WS.x, z: WS.z + 0.8 }, 1, 1.5); } } if (WS.trkHit > 0) WS.trkHit -= dt;
   const mv = curPlay && curPlay.mv && curPlay.mv[idx];   // this play gives him a "run up, then slant" route: {up, dir (+1 right / -1 left), len} in route yards
-  if (mv && mv.roll && WS.st === 'route') {   // the RB: rolls out to the right edge, just behind the line, and waits there for the ball
+  if (mv && mv.handoff && WS.st === 'route') {   // the RB: heads to the QB's side, takes the handoff and goes (wrHandoff makes him the ball carrier)
+    const ex = P.x + 0.6 - WS.x, ez = P.z - 0.8 - WS.z, d = Math.hypot(ex, ez) || 1;
+    dvx = ex / d * 8; dvz = ez / d * 8;
+    if (play === 'held' && Math.hypot(WS.x - P.x, WS.z - P.z) < 2.3) wrHandoff();
+  } else if (mv && mv.roll && WS.st === 'route') {   // the RB: rolls out to the right edge, just behind the line, and waits there for the ball
     const gx = PW / 2 - 3, gz = LZ + 2, ex = gx - WS.x, ez = gz - WS.z, d = Math.hypot(ex, ez) || 1, sp = d > 0.4 ? Math.min(9, d * 4.5) : 0;
     dvx = ex / d * sp; dvz = ez / d * sp;
   } else if (mv && mv.ang !== undefined && WS.st === 'route') {   // deep go that bends slightly toward a corner after mv.up yards
@@ -781,13 +835,13 @@ function wrStepInner(dt) {
     if (WS.rt === 2 && mv.dir * (WS.x - WS.sx) <= 0) WS.rt = 3;
     if (WS.rt === 0) { dvx = 0; dvz = -S; } else if (WS.rt === 1) { dvx = mv.dir * S * D; dvz = -S * D; } else if (WS.rt === 2) { dvx = -mv.dir * S * D; dvz = -S * D; } else { dvx = 0; dvz = -S; }   // up, slant out to the edge, slant back the other way, then straight upfield
   }
-  if (!mv && idx === 2 && WS.st === 'route') {   // right-side WR runs a comeback: 30 yds upfield, turns back toward the QB for 10 yds, then stands still
+  if (!mv && !RUNP && idx === 2 && WS.st === 'route') {   // right-side WR runs a comeback: 30 yds upfield, turns back toward the QB for 10 yds, then stands still
     const S = 11.5, up = 30 * RYD, back = 10 * RYD;
     if (WS.rt === 0 && WS.z <= (LZ + 1.5) - up) { WS.rt = 1; WS.tz = WS.z; }
     if (WS.rt === 1 && WS.z >= WS.tz + back) WS.rt = 2;
     dvx = 0; dvz = WS.rt === 0 ? -S : WS.rt === 1 ? S : 0;
   }
-  if (!mv && idx === 1 && WS.st === 'route') {   // left WR runs a slant: 10 yds straight up, then slants inward across the field to the far-right sideline, then jogs back to the left side
+  if (!mv && !RUNP && idx === 1 && WS.st === 'route') {   // left WR runs a slant: 10 yds straight up, then slants inward across the field to the far-right sideline, then jogs back to the left side
     const S = 11.5, D = 0.7071;
     if (WS.rt === 0 && WS.z <= (LZ + 1.5) - 10 * RYD) WS.rt = 1;
     if (WS.rt === 1 && WS.x >= 29.5) WS.rt = 2;
@@ -795,10 +849,10 @@ function wrStepInner(dt) {
     if (WS.rt === 0) { dvx = 0; dvz = -S; } else if (WS.rt === 1) { dvx = S * D; dvz = -S * D; } else if (WS.rt === 2) { dvx = -S; dvz = 0; } else { dvx = 0; dvz = 0; }
   }
   WS.eng = false;
-  if (play === 'run' && act !== idx && WS.st === 'route') {   // a teammate has the ball: go block the nearest defender (DB or lineman)
+  if (blockMode && act !== idx && WS.st === 'route') {   // a teammate has the ball: go block the nearest defender (DB or lineman)
     WS.bc -= dt;
     if (!WS.blkTgt || WS.bc <= 0) { WS.bc = 0.4; let bd = 1e9; WS.blkTgt = null;
-      for (const c of PAIRS.map(p => p.DB).concat(men.filter(m => m.isDL))) { if (c.tkl || c.st === 'int') continue; const d = Math.hypot(c.x - WS.x, c.z - WS.z); if (d < bd) { bd = d; WS.blkTgt = c; } } }
+      for (const c of PAIRS.map(p => p.DB).concat(men.filter(m => m.isDL))) { if (c.tkl || c.st === 'int' || c.st === 'out') continue; const d = Math.hypot(c.x - WS.x, c.z - WS.z); if (d < bd) { bd = d; WS.blkTgt = c; } } }
     const T = WS.blkTgt, cw = PAIRS[act].WS;
     if (T) {
       let ux = cw.x - T.x, uz = cw.z - T.z; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;   // stand between him and the ball carrier
@@ -814,6 +868,8 @@ function wrStepInner(dt) {
     { const JD = 0.4; WS.ju = Math.min(1, (WS.ju === undefined ? 1 : WS.ju) + dt / JD);   // smooth bell-shaped sideways slide: eases in, peaks mid-juke, eases out (no instant velocity kick)
       const tgt = (WS.jd || 0) * 21 * Math.sin(Math.PI * WS.ju) ** 1.3; WS.sv += (tgt - WS.sv) * (1 - Math.exp(-dt * 18)); }   // juke: a sharp burst sideways that dies off quickly, then straight again
     speedCap = 40; dvx = WS.sv + kx * 6; dvz = -11 * (1 - 0.15 * Math.min(1, Math.abs(WS.sv) / 20));
+    if (WS.truck) { dvx *= 0.5; dvz *= 0.93; }   // head down: a little slower, no cutting
+    if (RUNP && idx === 4 && WS.z > LZ - 3) dvx += clamp((GAP * 0.5 - WS.x) * 6, -10, 10);   // Duck Power: he runs himself to the hole between the center and the right guard, then straight up it
   } else if (inAir) {   // read the ball: head to where it will be when it comes down to catching height
     const by = ball.position.y, t = Math.max(0.05, (vel.y + Math.sqrt(Math.max(0, vel.y * vel.y + 60 * (by - 2.3)))) / 30);
     const ix = ball.position.x + vel.x * t, iz = ball.position.z + vel.z * t, ex = ix - WS.x, ez = iz - WS.z, d = Math.hypot(ex, ez);
@@ -832,7 +888,7 @@ function wrStepInner(dt) {
     const ex = R.x + R.vx * lead - WS.x, ez = R.z + R.vz * lead - WS.z, d = Math.hypot(ex, ez) || 1, sp = Math.min((WS.blkd > 0 ? 3.5 : (WS.tkcd || 0) > 0.4 ? 5.5 : 12.2), d * 6);   // a miss slows him for a beat
     dvx = ex / d * sp; dvz = ez / d * sp;
   } else if ((play === 'fly' || play === 'int') && WS.st === 'route' && (tgt === idx || play === 'int' || landed || resting || nb > 0)) { dvx = 0; dvz = 0; }   // incomplete: pulls up
-  const a = 1 - Math.exp(-dt * (inAir ? 9 : WS.st === 'run' ? 22 : (play === 'run' && act !== idx && WS.blkTgt) ? 14 : 6));
+  const a = 1 - Math.exp(-dt * (inAir ? 9 : WS.st === 'run' ? 22 : (blockMode && act !== idx && WS.blkTgt) ? 14 : 6));
   WS.vx += (dvx - WS.vx) * a; WS.vz += (dvz - WS.vz) * a;
   const sp0 = Math.hypot(WS.vx, WS.vz); if (sp0 > speedCap) { WS.vx *= speedCap / sp0; WS.vz *= speedCap / sp0; }
   WS.x = clamp(WS.x + WS.vx * dt, -PW / 2 + 1.5, PW / 2 - 1.5); WS.z = clamp(WS.z + WS.vz * dt, -PH / 2 + 1.5, PH / 2 - 1.5);
@@ -850,8 +906,10 @@ function wrStepInner(dt) {
   const k = WS.k, c = Math.cos(WS.ph);
   wrBody.rotation.set(lerp(WA, 0.2, k) + WS.reach * 0.1, Math.sin(WS.ph) * 0.08 * k + WS.look * 0.2, Math.sin(WS.ph) * 0.08 * k + clamp(WS.sv * 0.02, -0.55, 0.55));
   wrBody.position.set(0, lerp(-0.1, 0, k) + Math.abs(c) * 0.1 * k, lerp(0.05, 0, k));
+  if (WS.trkK > 0.01) { const hk = WS.trkHit > 0 ? Math.sin(Math.PI * (1 - WS.trkHit / 0.45)) : 0;   // hk: 0 -> 1 -> 0 over the moment of impact
+    wrBody.rotation.x += 0.5 * WS.trkK + 0.3 * hk; wrBody.rotation.z += 0.18 * WS.trkK * Math.sin(WS.ph * 0.5) + 0.12 * hk; wrBody.position.y -= 0.18 * WS.trkK - 0.1 * hk; wrBody.position.z += 0.3 * WS.trkK + 0.35 * hk; }   // truck: shoulder down, driving through the hit
   wrLegs.forEach((L, i) => { const aa = WS.ph + i * Math.PI, v = WSTANCE.l[i];
-    L.rotation.x = lerp(v[3], Math.sin(aa) * 0.85, k);
+    L.rotation.x = lerp(v[3], Math.sin(aa) * 0.85 * (1 + 0.4 * (WS.trkK || 0)), k);
     L.position.set(lerp(v[0], (i ? 1 : -1) * 0.35, k), lerp(v[1], 0.6, k) + Math.max(0, -Math.cos(aa)) * 0.14 * k, lerp(v[2], 0, k)); });
   wrWings.forEach((w, i) => {
     const aa = WS.ph + (i ? 0 : Math.PI), carry = WS.st === 'run' && i === 0;   // ball arm stays tucked
@@ -859,20 +917,21 @@ function wrStepInner(dt) {
     if (carry) { w.rotation.x = -1.25; w.rotation.z = 0; w.position.set(-1.15, 1.3, 0.5); return; }   // arm wrapped around the ball
     w.rotation.x = lerp(rx, -(1.45 + WS.el), WS.reach); w.rotation.z = WS.look * 0.45 * WS.reach; w.position.set((i ? 1 : -1) * 1.15, lerp(lerp(1.15, 1.25, k), 1.5 + WS.el * 0.4, WS.reach), lerp(0.35, 0.0, k) + WS.reach * 0.55 + (carry ? 0.3 : 0));
   });
+  if (WS.trkK > 0.01 && WS.st === 'run') { const w = wrWings[1]; w.rotation.x = lerp(w.rotation.x, -1.6, WS.trkK); w.rotation.z = lerp(w.rotation.z, -0.25, WS.trkK); w.position.z += 0.3 * WS.trkK; }   // free arm out front like a stiff-arm / forearm shiver
   wr.rotation.set(0, WS.f, 0); wr.position.set(WS.x, 0, WS.z);
   if (WS.st === 'run' && WS.z <= GOALZ) { wrTD(); return; }
-  const tkr = WS.st === 'run' && Math.abs(WS.sv) < 9 ? PAIRS.find(p => p.DB.st === 'cover' && !(p.DB.blkT > 0) && Math.hypot(p.DB.x - WS.x, p.DB.z - WS.z) < 2.4) : null;
+  const tkr = WS.st === 'run' && Math.abs(WS.sv) < 9 ? PAIRS.find(p => p.DB.st === 'cover' && !(p.DB.blkT > 0) && !(p.DB.trk > 0) && Math.hypot(p.DB.x - WS.x, p.DB.z - WS.z) < 2.4 && !truckTry(WS, p.DB, 0.85, idx === 3 ? 1.25 : idx === 4 ? 1.15 : 0.85)) : null;
   if (tkr) { tkr.DB.tkl = true; tkr.DB.f = Math.atan2(WS.x - tkr.DB.x, WS.z - tkr.DB.z);   // the tackler dives in and wraps him up (see dbStep)   // the DB wraps him up (a juke slips it)
     const l = Math.hypot(WS.vx, WS.vz) || 1;
     WS.tk = { t: 0, th: 0, om: 2.4, nx: WS.vx / l, nz: WS.vz / l, vx: WS.vx * 0.9, vz: WS.vz * 0.9 }; WS.st = 'tackled'; shk = 0.6; dust({ x: WS.x, z: WS.z }, 10, 4); popText('TACKLED!', '#ff5a4a', WS.x, WS.z); return;
   }
-  const lb = WS.st === 'run' && Math.abs(WS.sv) < 9 ? MLBS.find(o => o.ML.st === 'play' && !o.ML.tkl && !o.ML.sacked && Math.hypot(o.ML.x - WS.x, o.ML.z - WS.z) < 2.6) : null;
+  const lb = WS.st === 'run' && Math.abs(WS.sv) < 9 ? MLBS.find(o => o.ML.st === 'play' && !o.ML.tkl && !o.ML.sacked && !(o.ML.trk > 0) && Math.hypot(o.ML.x - WS.x, o.ML.z - WS.z) < 2.6 && !truckTry(WS, o.ML, o.ML.cush !== undefined ? 0.7 : 1.1, idx === 3 ? 1.25 : idx === 4 ? 1.15 : 0.85)) : null;
   if (lb) {   // a middle linebacker gets there
     const ML = lb.ML; ML.tkl = true; ML.th = 0; ML.f = Math.atan2(WS.x - ML.x, WS.z - ML.z);
     const l = Math.hypot(WS.vx, WS.vz) || 1;
     WS.tk = { t: 0, th: 0, om: 2.4, nx: WS.vx / l, nz: WS.vz / l, vx: WS.vx * 0.9, vz: WS.vz * 0.9 }; WS.st = 'tackled'; shk = 0.6; dust({ x: WS.x, z: WS.z }, 10, 4); popText('TACKLED!', '#ff5a4a', WS.x, WS.z); return;
   }
-  if (WS.st === 'run') for (const m of men) if (m.isDL && !(m.blkT > 0) && Math.abs(WS.sv) < 9 && Math.hypot(m.x - WS.x, m.z - WS.z) < 2.6) {   // a juke in progress slips the tackle
+  if (WS.st === 'run') for (const m of men) if (m.isDL && !(m.blkT > 0) && Math.abs(WS.sv) < 9 && Math.hypot(m.x - WS.x, m.z - WS.z) < 2.6 && !truckTry(WS, m, 1.25, idx === 3 ? 1.25 : idx === 4 ? 1.15 : 0.85)) {   // a juke in progress slips the tackle
       // a DL gets to him
     const l = Math.hypot(WS.vx, WS.vz) || 1;
     WS.tk = { t: 0, th: 0, om: 2.4, nx: WS.vx / l, nz: WS.vz / l, vx: WS.vx * 0.9, vz: WS.vz * 0.9 }; WS.st = 'tackled'; shk = 0.6; dust({ x: WS.x, z: WS.z }, 10, 4); popText('TACKLED!', '#ff5a4a', WS.x, WS.z); break;
@@ -899,7 +958,7 @@ function dbStance() {
   dbBody.rotation.set(0.25, 0, 0); dbBody.position.set(0, -0.1, 0); dbHead.rotation.y = 0;
 }
 function resetDB() {
-  Object.assign(DB, { st: 'idle', x: DBX0, z: (LZ - 7.5), vx: 0, vz: 0, f: 0, k: 0, ph: 0, run: false, flip: 0, clk: 0, look: 0, reach: 0, lunge: 0, recov: 0, thrown: false, rolled: false, knocked: false, t: 0, ballT: 0, rtx: Math.random() * 0.07, tw: null, tkl: false, th: 0, blkT: 0, jk: 0, jcd: 0, jdir: 1, jtype: 'cut', spin: 0, dn: 0, hd: 0, td: false });
+  Object.assign(DB, { st: 'idle', x: DBX0, z: (LZ - 7.5), vx: 0, vz: 0, f: 0, k: 0, ph: 0, run: false, flip: 0, clk: 0, look: 0, reach: 0, lunge: 0, recov: 0, thrown: false, rolled: false, knocked: false, t: 0, ballT: 0, rtx: Math.random() * 0.07, tw: null, tkl: false, th: 0, blkT: 0, jk: 0, jcd: 0, jdir: 1, jtype: 'cut', spin: 0, dn: 0, hd: 0, td: false, trk: 0 });
   DB.sh = Math.random() < 0.25 ? -(0.6 + Math.random() * 0.6) : 0.6 + Math.random();   // leverage: usually inside, sometimes outside
   DB.cu = 0.7 + Math.random() * 0.6;                                                    // cushion: tight press to soft zone
   DB.x = DBX0 + (Math.random() - 0.5) * 1.4; DB.z = (LZ - 7.5) - Math.random() * 2.5;         // a different alignment every snap
@@ -935,6 +994,12 @@ function dbLay(th, f, x, z) {   // tip the DB over toward where he's facing: han
 }
 function dbStep(dt) {
   const ang = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  if (OUT) { DB.st = 'out'; DB.tkl = false; DB.x = 0; DB.z = LZ + 60; DB.vx = DB.vz = 0; db.visible = false; db.position.set(DB.x, 0, DB.z); return; }   // sitting this play out (the RB's defender on a run play): parked off the field, can't tackle or block
+  if (DB.trk > 0) {   // run over: knocked onto the turf, then climbs back up
+    DB.trk -= dt; const u = 1 - DB.trk / DB.trkT, down = u < 0.7 ? Math.min(1, u / 0.15) : Math.max(0, 1 - (u - 0.7) / 0.3), fr = Math.exp(-3 * dt);
+    DB.vx *= fr; DB.vz *= fr; DB.x = clamp(DB.x + DB.vx * dt, -PW / 2 + 1.5, PW / 2 - 1.5); DB.z = clamp(DB.z + DB.vz * dt, -PH / 2 + 1.5, PH / 2 - 1.5); DB.blkT = 0.5;
+    trkFall(db, dbBody, dbHead, dbWings, dbLegs, DB, u, down, DB.x, DB.z); if (DB.trk <= 0) { DB.trk = 0; DB.th = 0; DB.blkT = 0.4; } return;
+  }
   if (DB.tkl) {   // he made the tackle: dives in, wraps the carrier up and rides him down
     const W = PAIRS[act].WS, kk = 1 - Math.exp(-dt * 12);
     DB.th += (1.4 - DB.th) * (1 - Math.exp(-dt * 14));
@@ -1028,7 +1093,7 @@ function dbStep(dt) {
     w.rotation.x = lerp(rx, -2.0, DB.reach); w.rotation.z = 0; w.position.set((i ? 1 : -1) * 1.15, lerp(1.2, 1.6, DB.reach), lerp(0.3, 0.4, DB.reach)); });
   dbLay(DB.th, DB.f + (DB.spin || 0), DB.x, DB.z);
 }
-  return { WS, DB, wr, db, wrShadow, wrStep, dbStep, resetWR, resetDB };
+  return { WS, DB, wr, db, wrShadow, setOut: v => { OUT = v; }, wrStep, dbStep, resetWR, resetDB };
 }
 PAIRS.push(makePair(WRX - 3.5, 0)); PAIRS.push(makePair(WRX2, 1)); PAIRS.push(makePair(WRX + 3.3, 2));
 const TEX = -2 * GAP - 3.8;   // tight end: just outside the furthest-left lineman, in the same WR stance; idx 3 has no special route case, so he runs straight up the field
@@ -1037,7 +1102,8 @@ const RBPAIR = makePair(RB0.x, 4, { zo: 6.7 });   // the RB as a real receiver (
 function setRBPair(on) {
   const i = PAIRS.indexOf(RBPAIR);
   if (on && i < 0) { PAIRS.push(RBPAIR); RBPAIR.resetWR(); RBPAIR.resetDB(); } else if (!on && i >= 0) PAIRS.splice(i, 1);
-  RBPAIR.db.visible = on; RBPAIR.wr.visible = false; RBPAIR.wrShadow.visible = false;   // the RB shows in his stance pre-snap; the receiver model appears on the snap
+  const noDB = on && !!(curPlay && curPlay.runPlay);   // Duck Power: the RB has no defender of his own (he'd be standing right in the hole)
+  RBPAIR.setOut(noDB); RBPAIR.db.visible = on && !noDB; RBPAIR.wr.visible = false; RBPAIR.wrShadow.visible = false;   // the RB shows in his stance pre-snap; the receiver model appears on the snap
 }
 setRBPair(false);
 setActive(0);   // 0: right WR (go), 1: left WR (slant), 2: far-right WR (comeback), 3: TE (go)   // 0: right WR (go), 1: left WR (slant), 2: far-right WR (comeback)
@@ -1153,6 +1219,18 @@ const PLAYS = [{
       { pts: [[rb[0], rb[1]], [EDGE, rb[1] - 4.7]], ci: 4, stop: true }               // RB: rolls out to the right edge and waits
     ];
   }
+}, {
+  id: 'duckpower', name: 'DUCK POWER',
+  roles: ['WR1: block', 'WR2: block', 'WR3: block', 'TE: block', 'RB: handoff up the middle'],
+  runPlay: true,
+  mv: [null, null, null, null, { handoff: true }],
+  routes(st, rb) {
+    const yd = RYD, HX = GAP * 0.5, blk = (q) => [[q[0], q[1] - 2.2], [q[0], q[1] - 4 * yd]];
+    return [
+      { pts: blk(st[0]), ci: 0, stop: true }, { pts: blk(st[1]), ci: 1, stop: true }, { pts: blk(st[2]), ci: 2, stop: true }, { pts: blk(st[3]), ci: 3, stop: true },   // receivers: find a man and block
+      { pts: [[rb[0], rb[1]], [HX, rb[1] - 3], [HX, rb[1] - 6.7 - 14]], ci: 4 }   // RB: takes the handoff and runs through the hole between the center and the right guard
+    ];
+  }
 }];
 curPlay = PLAYS[0];
 function buildRoutes() {   // (re)draws the route art for the chosen play
@@ -1204,7 +1282,7 @@ function showPicker() {
   });
   el._opts = opts; document.body.appendChild(el);
 }
-function choose(p) { curPlay = p; setRBPair(!!p.rbRoll); buildRoutes(); pickerOpen = false; const el = document.getElementById('picker'); if (el) el.remove(); }
+function choose(p) { curPlay = p; setRBPair(!!(p.rbRoll || p.runPlay)); buildRoutes(); pickerOpen = false; const el = document.getElementById('picker'); if (el) el.remove(); }
 addEventListener('keydown', e => {
   if (!pickerOpen) return; const el = document.getElementById('picker'); if (!el) return;
   const n = e.key === 'Enter' ? 1 : parseInt(e.key, 10); if (n >= 1 && n <= el._opts.length) { e.preventDefault(); choose(el._opts[n - 1]); }
@@ -1256,6 +1334,114 @@ function resolveBlocks() {   // blockers vs defenders, after everybody has moved
   });
 }
 const _tu = new THREE.Vector3(0, 1, 0), _ta = new THREE.Vector3(), _tq = new THREE.Quaternion();
+function trkFall(root, body, head, wings, legs, d, u, down, x, z) {   // run over: he's launched backwards off the hit (facing the carrier), arms flailing, lands on his back, then gets up
+  if (d.ts === undefined || u < 0.02) d.ts = Math.random() < 0.5 ? -1 : 1;
+  if (d.big === undefined || u < 0.02) d.big = Math.random() < 0.4;   // some of them go for a full backflip
+  const hit = Math.min(1, u / 0.22), air = u < 0.32 ? Math.sin(Math.PI * Math.min(1, u / 0.32)) : 0, th = 1.4 * down, fp = d.big ? ease(Math.min(1, u / 0.32)) : 0, ang = th + 0.5 * air + 2 * Math.PI * fp;
+  body.rotation.set(0.1, 0, 0); body.position.set(0, -0.1, 0); head.rotation.y = 0; head.rotation.x = -0.5 * down;
+  const f = d.tf + Math.PI + d.ts * 0.7 * hit * (1 - 0.5 * down);   // squared up to the carrier, then twisted a little by the hit
+  const pr = Math.min(1, th / 1.4), fl = Math.sin(u * 22) * 0.35 * (1 - u);
+  wings.forEach((w, i) => { w.rotation.x = lerp(-0.4, -2.3 + fl * (i ? 1 : -1), hit); w.rotation.z = (i ? 1 : -1) * 1.1 * hit * (1 - 0.6 * pr); w.position.set((i ? 1 : -1) * 1.15, lerp(1.2, 1.5, hit), 0.2); });
+  legs.forEach((L, i) => { L.rotation.x = lerp(-0.2, -0.9 + fl * (i ? -1 : 1), hit * (0.4 + 0.6 * pr)); });
+  root.quaternion.setFromAxisAngle(_tu, f); _ta.set(Math.cos(f), 0, -Math.sin(f)); _tq.setFromAxisAngle(_ta, -ang); root.quaternion.premultiply(_tq);   // negative angle = tips over backwards
+  root.position.set(x, 1.15 * Math.abs(Math.sin(d.big ? ang : th)) + (d.big ? 2.6 : 1.3) * air, z);
+}
+
+/* ---------- truck effects: shockwave rings, flying chips, impact flash, slow-mo, zoom punch, power-mode vignette, combo text ---------- */
+const fxRings = [], fxChips = [], fxCol = ['#ffe14a', '#ffffff', '#ff9a2e', '#b9e6a8'];
+for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.RingGeometry(0.55, 1, 28), new THREE.MeshBasicMaterial({ color: '#ffe14a', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.visible = false; m.userData = { t: 1, dur: 0.45, max: 8 }; scene.add(m); fxRings.push(m); }
+for (let i = 0; i < 48; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshBasicMaterial({ color: fxCol[i & 3] })); m.visible = false; m.userData = { v: new THREE.Vector3(), s: new THREE.Vector3(), life: 0, max: 1 }; scene.add(m); fxChips.push(m); }
+const pwrEl = document.createElement('div'); pwrEl.id = 'pwr'; document.body.appendChild(pwrEl);
+const flashEl = document.createElement('div'); flashEl.id = 'flash'; document.body.appendChild(flashEl);
+let slowT = 0, zp = 0, zpOn = false, FOVB = 46, flashA = 0, combo = 0, lastTruck = -1e9;
+const SLOWD = 0.32, fxV = new THREE.Vector3();
+function fxRing(x, z, col, dur, max) { const m = fxRings.find(r => r.userData.t >= r.userData.dur); if (!m) return; m.position.set(x, 0.18, z); m.material.color.set(col); m.userData.t = 0; m.userData.dur = dur; m.userData.max = max; m.visible = true; }
+function fxHit(W, d) {   // the moment the carrier runs a defender over
+  const l = Math.hypot(W.vx, W.vz) || 1, dx = W.vx / l, dz = W.vz / l;
+  fxRing(d.x, d.z, '#ffffff', 0.3, 5); fxRing(d.x, d.z, '#ffe14a', 0.5, 9);
+  let n = 18; for (const m of fxChips) { if (n <= 0) break; if (m.userData.life > 0) continue; n--; const u = m.userData;
+    m.position.set(d.x + (Math.random() - 0.5), 1 + Math.random() * 1.6, d.z + (Math.random() - 0.5));
+    u.v.set(dx * (6 + Math.random() * 12) + (Math.random() - 0.5) * 9, 5 + Math.random() * 9, dz * (6 + Math.random() * 12) + (Math.random() - 0.5) * 9);
+    u.s.set(Math.random() * 14, Math.random() * 14, Math.random() * 14); u.max = u.life = 0.7 + Math.random() * 0.5; m.scale.setScalar(0.6 + Math.random() * 0.9); m.visible = true; }
+  dust({ x: d.x, z: d.z }, 14, 6);
+  shk = Math.max(shk, 1.0); zp = 1; slowT = SLOWD; flashA = 0.4;
+  try { if (navigator.vibrate) navigator.vibrate([25, 30, 40]); } catch (e) {}
+  const now = performance.now(); combo = now - lastTruck < 2600 ? combo + 1 : 1; lastTruck = now;
+  const words = ['TRUCKED!', 'RUN OVER!', 'BOWLED OVER!', 'FLATTENED!', 'NOT TODAY!'];
+  const txt = combo >= 3 ? 'UNSTOPPABLE x' + combo + '!' : combo === 2 ? 'DOUBLE TRUCK!' : words[Math.floor(Math.random() * words.length)];
+  fxV.set(W.x, 7, W.z).project(camera);
+  const el = document.createElement('div'); el.className = 'trk'; el.textContent = txt; if (combo >= 2) el.style.color = '#ff7a2e';
+  el.style.left = (fxV.x * 0.5 + 0.5) * RW + 'px'; el.style.top = (-fxV.y * 0.5 + 0.5) * RH + 'px'; document.body.appendChild(el); setTimeout(() => el.remove(), 1300);
+}
+function fxStep(dt, rdt) {
+  for (const m of fxRings) { const u = m.userData; if (u.t >= u.dur) { m.visible = false; continue; } u.t += dt; const k = Math.min(1, u.t / u.dur); m.scale.setScalar(1 + (u.max - 1) * (1 - (1 - k) * (1 - k))); m.material.opacity = 0.9 * (1 - k); }
+  for (const m of fxChips) { const u = m.userData; if (u.life <= 0) continue; u.life -= dt; if (u.life <= 0) { m.visible = false; continue; }
+    u.v.y -= 24 * dt; m.position.addScaledVector(u.v, dt); if (m.position.y < 0.15) { m.position.y = 0.15; u.v.y *= -0.35; u.v.x *= 0.7; u.v.z *= 0.7; }
+    m.rotation.x += u.s.x * dt; m.rotation.y += u.s.y * dt; m.rotation.z += u.s.z * dt; if (u.life < 0.2) m.scale.multiplyScalar(Math.max(0, 1 - dt * 6)); }
+  flashA = Math.max(0, flashA - rdt * 2.6); flashEl.style.opacity = flashA.toFixed(3);
+  pwrEl.style.opacity = Math.min(0.95, ((WS && WS.trkK) || 0) * 0.95).toFixed(3);   // power-mode glow while he's lowering the shoulder
+  zp *= Math.exp(-rdt * 6); if (!zpOn) FOVB = camera.fov;
+  if (zp > 0.003) { zpOn = true; camera.fov = FOVB - zp * 7; camera.updateProjectionMatrix(); } else if (zpOn) { zpOn = false; camera.fov = FOVB; camera.updateProjectionMatrix(); }   // quick zoom punch on impact
+}
+
+/* ---------- touchdown show: confetti cannons + rain, fireworks, rings, flashes, sparkles ---------- */
+const TDC = ['#ff3b3b', '#ffe14a', '#3bd16f', '#3bb8ff', '#ff7ad9', '#ffffff', '#ff9a2e', '#9b6bff'], tdConf = [], tdSpk = [], tdRk = [], tdEv = [];
+const tdCM = TDC.map(c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })), tdSM = TDC.map(c => new THREE.MeshBasicMaterial({ color: c }));
+for (let i = 0; i < 240; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.32), tdCM[i & 7]); m.visible = false; m.userData = { v: new THREE.Vector3(), life: 0, max: 1, ph: Math.random() * 6.28, sp: 5 + Math.random() * 9 }; scene.add(m); tdConf.push(m); }
+for (let i = 0; i < 300; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), tdSM[i & 7]); m.visible = false; m.userData = { v: new THREE.Vector3(), life: 0, max: 1, g: 8 }; scene.add(m); tdSpk.push(m); }
+let tdClock = 0, tdOn = false, tdW = null, tdRain = 0;
+function tdConfetti(x, y, z, n, spread, up, bias) {
+  for (const m of tdConf) { if (n <= 0) break; if (m.userData.life > 0) continue; n--; const u = m.userData;
+    m.position.set(x + (Math.random() - 0.5) * 2, y, z + (Math.random() - 0.5) * 2);
+    u.v.set((Math.random() - 0.5) * spread + (bias || 0) * (0.5 + Math.random()), up * (0.5 + Math.random() * 0.6), (Math.random() - 0.5) * spread);
+    u.life = u.max = 4 + Math.random() * 2.5; m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6); m.scale.setScalar(0.8 + Math.random() * 0.7); m.visible = true; }
+}
+function tdSpark(x, y, z, vx, vy, vz, life, ci, g, sz) {
+  const m = tdSpk.find(s => s.userData.life <= 0); if (!m) return; const u = m.userData;
+  m.material = tdSM[ci]; m.position.set(x, y, z); u.v.set(vx, vy, vz); u.life = u.max = life; u.g = g; u.sz = sz || 1; m.scale.setScalar(u.sz); m.visible = true;
+}
+function tdCannon(w, side) {   // a confetti + gold spark cannon on the sideline shoots up and across the field
+  const sx = side * (PW / 2 - 3), z = w.z + (Math.random() - 0.5) * 6;
+  tdConfetti(sx, 0.5, z, 60, 8, 26, -side * 9);
+  for (let i = 0; i < 26; i++) tdSpark(sx, 0.5, z, -side * (2 + Math.random() * 7) + (Math.random() - 0.5) * 3, 14 + Math.random() * 12, (Math.random() - 0.5) * 6, 0.9 + Math.random() * 0.6, 1 + (i & 1) * 6, 12, 0.8);
+  fxRing(sx, z, '#ffe14a', 0.4, 6);
+}
+function tdRocket(w) {
+  const x = Math.max(-PW / 2 + 4, Math.min(PW / 2 - 4, w.x + (Math.random() - 0.5) * 40)), z = Math.max(-PH / 2 + 2, w.z - 4 - Math.random() * 16);
+  tdRk.push({ x, z, y: 0.5, vy: 30 + Math.random() * 8, H: 13 + Math.random() * 9, ci: Math.floor(Math.random() * 8), tr: 0 });
+}
+function tdBoom(r) {
+  for (let i = 0; i < 64; i++) { const th = Math.random() * 6.283, ph = Math.acos(2 * Math.random() - 1), sp = 7 + Math.random() * 9;
+    tdSpark(r.x, r.y, r.z, Math.sin(ph) * Math.cos(th) * sp, Math.cos(ph) * sp, Math.sin(ph) * Math.sin(th) * sp, 1.1 + Math.random() * 0.7, i % 7 === 0 ? 5 : r.ci, 7, 1); }
+  flashA = Math.max(flashA, 0.14); shk = Math.max(shk, 0.18);
+}
+function tdStart(w) {
+  tdW = w; tdClock = 0; tdOn = true; tdRain = 0; tdEv.length = 0;
+  const at = (s, f) => tdEv.push({ at: s, f, done: false });
+  at(0, () => { tdConfetti(w.x, 2, w.z, 80, 24, 20); fxRing(w.x, w.z, '#ffe14a', 0.5, 12); flashA = 0.55; });
+  at(0.12, () => fxRing(w.x, w.z, '#ffffff', 0.6, 17)); at(0.28, () => fxRing(w.x, w.z, '#ff7ad9', 0.75, 22));
+  for (const s of [0.1, 0.9, 1.7]) { at(s, () => tdCannon(w, -1)); at(s + 0.06, () => tdCannon(w, 1)); }
+  for (const s of [0.3, 0.65, 1.0, 1.3, 1.65, 2.0, 2.35]) at(s, () => tdRocket(w));
+  at(1.0, () => { flashA = Math.max(flashA, 0.25); fxRing(w.x, w.z, '#3bb8ff', 0.7, 18); }); at(1.8, () => { flashA = Math.max(flashA, 0.25); fxRing(w.x, w.z, '#3bd16f', 0.7, 18); });
+}
+function tdStep(dt, rdt) {
+  if (tdOn) {
+    tdClock += rdt; for (const e of tdEv) if (!e.done && e.at <= tdClock) { e.done = true; e.f(); }
+    if (tdClock < 3.2) { tdRain += rdt * 70; const n = Math.floor(tdRain); tdRain -= n; if (n > 0) tdConfetti(tdW.x + (Math.random() - 0.5) * 55, 18 + Math.random() * 9, tdW.z + (Math.random() - 0.5) * 45, n, 4, -2, 0); }
+    if (tdClock < 2.8) tdSpark(tdW.x + (Math.random() - 0.5) * 2.4, 0.8 + Math.random() * 2.4, tdW.z + (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 3, 3 + Math.random() * 3, (Math.random() - 0.5) * 3, 0.8, 1, -3, 0.7);   // sparkles around the scorer
+    if (tdClock > 3.4 && tdEv.every(e => e.done) && !tdRk.length) tdOn = false;
+  }
+  for (let i = tdRk.length - 1; i >= 0; i--) { const r = tdRk[i]; r.y += r.vy * dt; r.vy = Math.max(10, r.vy - 8 * dt); r.tr -= dt;
+    if (r.tr <= 0) { r.tr = 0.025; tdSpark(r.x, r.y, r.z, (Math.random() - 0.5) * 1.5, -2, (Math.random() - 0.5) * 1.5, 0.35, 1, 0, 0.7); }
+    if (r.y >= r.H) { tdBoom(r); tdRk.splice(i, 1); } }
+  for (const m of tdConf) { const u = m.userData; if (u.life <= 0) continue; u.life -= dt; if (u.life <= 0) { m.visible = false; continue; }
+    if (m.position.y > 0.06) { u.v.y -= 16 * dt; if (u.v.y < -2.6) u.v.y += (-2.6 - u.v.y) * Math.min(1, dt * 5);   // flutters down at a lazy pace
+      const dr = Math.exp(-1.6 * dt); u.v.x *= dr; u.v.z *= dr; m.position.x += (u.v.x + Math.sin(u.life * u.sp + u.ph) * 1.8) * dt; m.position.z += (u.v.z + Math.cos(u.life * u.sp * 0.8 + u.ph) * 1.2) * dt; m.position.y += u.v.y * dt;
+      m.rotation.x += u.sp * dt * 0.8; m.rotation.z += u.sp * dt * 0.5; if (m.position.y < 0.06) { m.position.y = 0.06; m.rotation.x = -Math.PI / 2; m.rotation.z = u.ph; } }
+    if (u.life < 0.5) m.scale.multiplyScalar(Math.max(0, 1 - dt * 5)); }
+  for (const m of tdSpk) { const u = m.userData; if (u.life <= 0) continue; u.life -= dt; if (u.life <= 0) { m.visible = false; continue; }
+    u.v.y -= u.g * dt; m.position.addScaledVector(u.v, dt); if (m.position.y < 0.1) { u.life = 0; m.visible = false; continue; } m.scale.setScalar(u.sz * Math.min(1, u.life / u.max * 2)); }
+}
 
 /* ---------- middle linebacker: lines up behind the DL in the hands-on-knees stance, then guards the middle of the field ---------- */
 const MLX0 = 0;   // default spot; he re-aligns a little every snap
@@ -1279,7 +1465,7 @@ const mlT = dl.clone(); mlT.visible = false; scene.add(mlT);   // lineman-style 
 const mlM = { g: mlT, rig: mkRig(mlT), x: 0, z: 0, vx: 0, vz: 0, h: 0, m: 1.0 };
 function resetMLB() {
   const x0 = slot.cx + (Math.random() - 0.5) * 2, z0 = LZ - 11 - Math.random() * 4;   // lines up somewhere a little different each play
-  Object.assign(ML, { st: 'idle', x: x0, z: z0, vx: 0, vz: 0, f: 0, ph: 0, k: 0, lean: 0.55, look: 0, reach: 0, rolled: false, tkl: false, th: 0, t: 0, sacked: false, jk: 0, jcd: 0, jdir: 1, jtype: 'cut', spin: 0, dn: 0, hd: 0, td: false });
+  Object.assign(ML, { st: 'idle', x: x0, z: z0, vx: 0, vz: 0, f: 0, ph: 0, k: 0, lean: 0.55, look: 0, reach: 0, rolled: false, tkl: false, th: 0, t: 0, sacked: false, jk: 0, jcd: 0, jdir: 1, jtype: 'cut', spin: 0, dn: 0, hd: 0, td: false, trk: 0 });
   ml.visible = false; ml.position.set(x0, 0, z0); ml.rotation.set(0, 0, 0); mlT.visible = false; mlStance.visible = true; mlStance.position.set(x0, 0, z0);
 }
 function mlLay(th, f, x, z) {   // tip him over toward where he's facing (same fall as the DBs)
@@ -1305,6 +1491,11 @@ function mlbStep(dt) {
     ML.man = PAIRS[Math.floor(Math.random() * PAIRS.length)].WS; ML.zl = LZ - 13 - Math.random() * 8; ML.swat = 0.55 + Math.random() * 0.3; ML.rt = 0.08 + Math.random() * 0.12; ML.aggr = Math.random() < 0.15; ML.lockV = null;
   }
   if (ML.sacked) return;   // the sack animation is handled by the QB tackle code
+  if (ML.trk > 0) {   // run over: knocked onto the turf, then climbs back up
+    ML.trk -= dt; const u = 1 - ML.trk / ML.trkT, down = u < 0.7 ? Math.min(1, u / 0.15) : Math.max(0, 1 - (u - 0.7) / 0.3), fr = Math.exp(-3 * dt);
+    ML.vx *= fr; ML.vz *= fr; ML.x = clamp(ML.x + ML.vx * dt, -PW / 2 + 1.5, PW / 2 - 1.5); ML.z = clamp(ML.z + ML.vz * dt, -PH / 2 + 1.5, PH / 2 - 1.5); ML.blkT = 0.5;
+    trkFall(ml, mlBody, mlHead, mlWings, mlLegs, ML, u, down, ML.x, ML.z); if (ML.trk <= 0) { ML.trk = 0; ML.th = 0; ML.blkT = 0.4; } return;
+  }
   if (ML.tkl) {   // he made the tackle: dives in and rides the carrier down
     const W = PAIRS[act].WS, kk = 1 - Math.exp(-dt * 12);
     ML.th += (1.4 - ML.th) * (1 - Math.exp(-dt * 14));
@@ -1324,7 +1515,7 @@ function mlbStep(dt) {
     return;
   }
   ML.t += dt;
-  const cw = PAIRS[act].WS, carrying = play === 'run' && cw.st === 'run', inAir = play === 'fly' && !landed && !resting && nb === 0;
+  const cw = PAIRS[act].WS, carryingNow = play === 'run' && cw.st === 'run', reading = carryingNow && curPlay && curPlay.runPlay && runT < 1.0 + ML.rt * 2, carrying = carryingNow && !reading, inAir = play === 'fly' && !landed && !resting && nb === 0;   // run play: he reads it a second late
   const ballD = Math.hypot(ball.position.x - ML.x, ball.position.z - ML.z), call = ML.call;
   let tx = ML.x, tz = ML.z, cap = 6.5, go = false, run = false, fx = P.x, fz = P.z, hx = P.x, hz = P.z;   // f: where his body faces, h: where his head looks
   const zoneBall = inAir && Math.abs(LAND.x) < 15 && LAND.z < LZ - 3 && LAND.z > LZ - 48 && Math.hypot(LAND.x - ML.x, LAND.z - ML.z) < 28;   // only throws into the middle of the field, and only if he can get there
@@ -1333,7 +1524,8 @@ function mlbStep(dt) {
     tx = cw.x + cw.vx * tl; tz = cw.z + cw.vz * tl; cap = 11.4; go = true; run = true; fx = cw.x; fz = cw.z; hx = cw.x; hz = cw.z;
   } else if (play === 'int' && retDB && retDB !== ML && retDB.st === 'int') {   // a teammate has the ball: block for him
     if (ML.btx !== undefined) { tx = ML.btx; tz = ML.btz; } cap = ML.eng ? 3.5 : 9; go = true; run = !ML.eng; if (ML.bt) { fx = ML.bt.x; fz = ML.bt.z; hx = fx; hz = fz; }
-  } else if (play === 'run' || play === 'sack' || play === 'int') { go = false; }   // play is over for him
+  } else if (reading) { tx = ML.x; tz = ML.z; cap = 2; go = true; run = false; fx = cw.x; fz = cw.z; hx = cw.x; hz = cw.z; }   // still reading the handoff: eyes on the backfield, feet held
+  else if (play === 'run' || play === 'sack' || play === 'int') { go = false; }   // play is over for him
   else if (zoneBall && call !== 'blitz') {   // the pass is coming into his area: go get it
     const by = ball.position.y, t = Math.max(0.05, (vel.y + Math.sqrt(Math.max(0, vel.y * vel.y + 60 * (by - 2.3)))) / 30);
     tx = ball.position.x + vel.x * t; tz = ball.position.z + vel.z * t; cap = 11.3; go = true; run = true; fx = ball.position.x; fz = ball.position.z; hx = fx; hz = fz;
@@ -1426,7 +1618,7 @@ function makeSafety(slot) {   // slot = { cx: where he lines up, dz: extra depth
       : m === 'sharp' ? { rd: J(0.2, 0.35), cush: J(5.5, 7), trig: J(13, 16), spd: 1.0, hes: 0.12 }
       : { rd: J(0.35, 0.6), cush: J(3.8, 5.2), trig: J(9, 12.5), spd: J(0.95, 1.0), hes: J(0.15, 0.25) };
     Object.assign(S, { mode: m, cush: sty.cush, trig: sty.trig, spd: sty.spd, hes: sty.hes });
-    Object.assign(S, { x0, ax: x0, az: z0, comm: false, rd: sty.rd, pri: null, run: false, flip: 0, err: (Math.random() - 0.5) * (m === 'beat' ? 4.5 : 2.5), st: 'idle', x: x0, z: z0, vx: 0, vz: 0, f: 0, ph: 0, k: 0, lean: 0.2, look: 0, reach: 0, rolled: false, tkl: false, th: 0, t: 0, sacked: false, jk: 0, jcd: 0, jdir: 1, jtype: 'cut', spin: 0, dn: 0, hd: 0, td: false });
+    Object.assign(S, { x0, ax: x0, az: z0, comm: false, rd: sty.rd, pri: null, run: false, flip: 0, err: (Math.random() - 0.5) * (m === 'beat' ? 4.5 : 2.5), trk: 0, st: 'idle', x: x0, z: z0, vx: 0, vz: 0, f: 0, ph: 0, k: 0, lean: 0.2, look: 0, reach: 0, rolled: false, tkl: false, th: 0, t: 0, sacked: false, jk: 0, jcd: 0, jdir: 1, jtype: 'cut', spin: 0, dn: 0, hd: 0, td: false, trk: 0 });
     sf.position.set(x0, 0, z0); sf.rotation.set(0, 0, 0);
     sLegs.forEach((L, i) => { L.position.set(SST[i][0], SST[i][1], 0); L.rotation.x = SST[i][3]; });
     sWings.forEach((w, i) => { w.position.set((i ? 1 : -1) * 1.15, 1.2, 0.3); w.rotation.set(-0.3, 0, 0); });
@@ -1442,6 +1634,11 @@ function makeSafety(slot) {   // slot = { cx: where he lines up, dz: extra depth
   function step(dt) {
     if (play === 'pre') { sBody.rotation.x = 0.2 + Math.sin(last / 600 + 2.2) * 0.015; return; }
     if (S.st === 'idle') { S.st = 'play'; S.t = 0; S.swat = 0.7 + Math.random() * 0.2; }
+  if (S.trk > 0) {   // run over: knocked onto the turf, then climbs back up
+    S.trk -= dt; const u = 1 - S.trk / S.trkT, down = u < 0.7 ? Math.min(1, u / 0.15) : Math.max(0, 1 - (u - 0.7) / 0.3), fr = Math.exp(-3 * dt);
+    S.vx *= fr; S.vz *= fr; S.x = clamp(S.x + S.vx * dt, -PW / 2 + 1.5, PW / 2 - 1.5); S.z = clamp(S.z + S.vz * dt, -PH / 2 + 1.5, PH / 2 - 1.5); S.blkT = 0.5;
+    trkFall(sf, sBody, sHead, sWings, sLegs, S, u, down, S.x, S.z); if (S.trk <= 0) { S.trk = 0; S.th = 0; S.blkT = 0.4; } return;
+  }
     if (S.tkl) {   // he made the tackle
       const W = PAIRS[act].WS, kk = 1 - Math.exp(-dt * 12);
       S.th += (1.4 - S.th) * (1 - Math.exp(-dt * 14));
@@ -1461,7 +1658,7 @@ function makeSafety(slot) {   // slot = { cx: where he lines up, dz: extra depth
       return;
     }
     S.t += dt;
-    const cw = PAIRS[act].WS, carrying = play === 'run' && cw.st === 'run', inAir = play === 'fly' && !landed && !resting && nb === 0;
+    const cw = PAIRS[act].WS, carryingNow = play === 'run' && cw.st === 'run', reading = carryingNow && curPlay && curPlay.runPlay && runT < 1.3 + Math.random() * 0 + (slot.side > 0 ? 0.1 : 0), carrying = carryingNow && !reading, inAir = play === 'fly' && !landed && !resting && nb === 0;   // run play: he reads it a beat late
     const ballD = Math.hypot(ball.position.x - S.x, ball.position.z - S.z);
     let tx = S.x, tz = S.z, cap = 8, go = false, run = false, fx = P.x, fz = P.z, hx = P.x, hz = P.z;
     if (carrying) {   // somebody caught it: take an angle and run him down
@@ -1469,7 +1666,8 @@ function makeSafety(slot) {   // slot = { cx: where he lines up, dz: extra depth
       tx = cw.x + cw.vx * tl; tz = cw.z + cw.vz * tl; cap = 12.8; go = true; run = true; fx = cw.x; fz = cw.z; hx = fx; hz = fz;
     } else if (play === 'int' && retDB && retDB !== S && retDB.st === 'int') {   // a teammate has the ball: block for him
       if (S.btx !== undefined) { tx = S.btx; tz = S.btz; } cap = S.eng ? 3.5 : 9; go = true; run = !S.eng; if (S.bt) { fx = S.bt.x; fz = S.bt.z; hx = fx; hz = fz; }
-    } else if (play === 'run' || play === 'sack' || play === 'int') { go = false; }
+    } else if (reading) { tx = S.x; tz = S.z; cap = 2; go = true; run = false; fx = cw.x; fz = cw.z; hx = fx; hz = fz; }
+    else if (play === 'run' || play === 'sack' || play === 'int') { go = false; }
     else if (inAir && Math.hypot(LAND.x - S.x, LAND.z - S.z) < 34 && (Math.sign(LAND.x) === slot.side || Math.abs(LAND.x) < 5 || Math.hypot(LAND.x - S.x, LAND.z - S.z) < 16)) {   // the throw is in his half (or right on top of him): break on it   // ball is in the air: break on where it's going to come down
       tx = LAND.x; tz = LAND.z; cap = 12.6; go = true; run = true; fx = ball.position.x; fz = ball.position.z; hx = fx; hz = fz;
     } else if (play === 'fly') {   // ball is gone and not his: keep moving toward where it's coming down instead of freezing
@@ -1556,7 +1754,7 @@ function resetLine() {
 function startRush() {
   const r = () => 0.85 + Math.random() * 0.35;
   RS = { t: 0, acc: 0, tk: null, tt: -1, nextMove: 0, spinT: 0 };
-  for (const p of pairs) { p.S = { so: r(), sd: r(), mt: 1.0 + Math.random() * 1.7, move: null, free: false, lx: p.df.x, lz: p.df.z, lane: p.x + Math.sign(p.x) * (Math.abs(p.x) > GAP * 1.5 ? 1.8 : 0), ph: Math.random() * 6.28 }; p.ol.S = p.df.S = p.S; }
+  for (const p of pairs) { p.S = { so: r(), sd: r(), mt: 1.0 + Math.random() * 1.7, move: null, free: false, lx: p.df.x, lz: p.df.z, lane: p.x + Math.sign(p.x) * (Math.abs(p.x) > GAP * 1.5 ? 1.8 : 0), ph: Math.random() * 6.28, rbDir: curPlay && curPlay.runPlay ? (p.x <= 0 ? -1 : 1) : 0, rbTx: p.x + (p.x <= 0 ? -1.2 : 1.2), rbHole: p.x === 0 || p.x === GAP }; p.ol.S = p.df.S = p.S; }
   qpx = P.x; qpz = P.z; qvx = qvz = 0; live = true;
 }
 function popText(txt, col, px, pz) {
@@ -1576,7 +1774,7 @@ function integ(m, Mx, Mz, Cx, Cz, turnRate, hd, h) {   // M = muscle (directiona
 }
 function sub(h) {
   RS.t += h;
-  if (play === 'fly') RS.tt = RS.tt < 0 ? 0 : RS.tt + h;   // the ball is gone: time since the throw
+  if (play === 'fly' || play === 'run') RS.tt = RS.tt < 0 ? 0 : RS.tt + h;   // the ball is gone: time since the throw
   for (const p of pairs) { pairStep(p.ol, p.df, p.S, h); if (RS.tk) return; }
   for (const m of men) {   // the running back is a solid post: linemen get pushed out of him
     const bx = m.x - RBP.x, bz = m.z - RBP.z, bd = Math.hypot(bx, bz) || 1;
@@ -1635,9 +1833,9 @@ function pairStep(ol, df, S, h) {
       if (mv.t > (mv.type === 'swim' ? 1.1 : 1.0)) { S.move = null; S.mt = RS.t + 0.45 + Math.random() * 0.8; }
     }
   }
-  const seen = RS.tt >= 0.25;   // after a beat he notices the QB's hands are empty
+  const SEEN = curPlay && curPlay.runPlay ? 1.2 : 0.25, seen = RS.tt >= SEEN;   // run play: the line stays locked up longer before the DL turns to the runner   // after a beat he notices the QB's hands are empty
   if (seen) {
-    if (RS.tt - h < 0.25) { df.cool = 0.3; S.move = null; }   // let go of the OL
+    if (RS.tt - h < SEEN) { df.cool = 0.3; S.move = null; }   // let go of the OL
     ax = chase.x; az = chase.z;   // turn and go find the ball (or the receiver)
     Fd = 24 * clamp((Math.hypot(ax - df.x, az - df.z) - 2) / 4, 0, 1);
   }
@@ -1650,8 +1848,14 @@ function pairStep(ol, df, S, h) {
   const Fl = clamp(30 * err - 10 * vl, -30, 30) * ol.spd, anchor = (og ? 35 * S.so : 14) * ol.str;
   let Mx = -uz * Fl - ux * anchor, Mz = ux * Fl - uz * anchor;
   if (S.free) { Mx = dx / d * 24; Mz = dz / d * 24; }   // beaten: chase him down and tug
-  integ(ol, Mx, Mz, cx, cz, 4.2 * ol.spd, Math.atan2(dx, dz), h);
-  integ(df, ex / el * Fd, ez / el * Fd, -cx, -cz, (seen ? 9 : 6.5) * df.spd, Math.atan2(ex, ez), h);
+  let rbx = 0, rbz = 0;
+  if (S.rbDir && RS.t > 0.1 && RS.t < 2.8 && play !== 'sack') {   // Duck Power: the whole line run-blocks, driving forward and sliding their men away from the hole (center left, right guard right)
+    const w = Math.min(1, (RS.t - 0.1) / 0.2) * (RS.t > 2.4 ? (2.8 - RS.t) / 0.4 : 1);
+    rbx = clamp((S.rbTx - df.x) * 18, -34, 34) * w; rbz = -26 * w; Mx *= 0.2; Mz *= 0.2; Fd *= 1 - 0.6 * w;
+    if (S.rbHole) df.blkT = Math.max(df.blkT || 0, 0.2);   // the two men at the hole are tied up: they can't tackle the runner
+  }
+  integ(ol, Mx, Mz, cx + rbx, cz + rbz, 4.2 * ol.spd, Math.atan2(dx, dz), h);
+  integ(df, ex / el * Fd, ez / el * Fd, -cx + rbx * 0.9, -cz + rbz * 0.6, (seen ? 9 : 6.5) * df.spd, Math.atan2(ex, ez), h);
   // ---- bodies can't overlap: push apart by mass, bounce a little
   { const bx = df.x - ol.x, bz = df.z - ol.z, bd = Math.hypot(bx, bz) || 1;
     if (bd < 2 * RB) {
@@ -1727,18 +1931,19 @@ function fit() { RW = innerWidth; RH = innerHeight; renderer.setSize(RW, RH, fal
   camera.fov = lens; DIST = dist; PITCH = pitch; camera.updateProjectionMatrix(); }
 addEventListener('resize', fit); fit();
 (function loop(t) {
-  const dt = Math.min((t - last) / 1000 || 0, 0.05); last = t;
+  const rdt = Math.min((t - last) / 1000 || 0, 0.05); last = t; slowT = Math.max(0, slowT - rdt);
+  const dt = rdt * (slowT > 0 ? 0.2 + 0.8 * Math.pow(1 - slowT / SLOWD, 2) : 1);   // brief hit-stop slow-mo on a truck
   let ix = joy.x + (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
   let iy = joy.y + (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
   let m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; m = 1; }
-  const moving = m > 0.12 && play !== 'sack' && play !== 'pre' && play !== 'run';   // can't move until the ball is snapped
+  const moving = m > 0.12 && play !== 'sack' && play !== 'pre' && play !== 'run' && !(curPlay && curPlay.runPlay);   // can't move until the ball is snapped
   if (moving) {
     { const bs = P.blkd > 0 ? 0.4 : 1; P.x += ix * SPEED * dt * bs; P.z += iy * SPEED * dt * bs; }
     if (!aiming) { let d = Math.atan2(ix, iy) - face; d = Math.atan2(Math.sin(d), Math.cos(d)); face += d * Math.min(1, dt * 14); }
     walk += dt * SPEED * m * 1.5;
   }
   P.x = Math.max(-PW / 2 + 1.5, Math.min(PW / 2 - 1.5, P.x)); P.z = Math.max(-PH / 2 + 1.5, Math.min(PH / 2 - 1.5, P.z));
-  { const dx = P.x - RBP.x, dz = P.z - RBP.z, d = Math.hypot(dx, dz); if (d < 2.5 && d > 1e-4) { P.x = RBP.x + dx / d * 2.5; P.z = RBP.z + dz / d * 2.5; } }   // QB can't run through the RB
+  { const dx = P.x - RBP.x, dz = P.z - RBP.z, d = Math.hypot(dx, dz); if (d < 2.5 && d > 1e-4 && !(curPlay && curPlay.runPlay)) { P.x = RBP.x + dx / d * 2.5; P.z = RBP.z + dz / d * 2.5; } }   // QB can't run through the RB
   duck.position.set(P.x, 0, P.z); duck.rotation.y = face;
   amp += ((moving ? m : 0) - amp) * Math.min(1, dt * 10);   // ease in/out of the waddle
   const s = Math.sin(walk), c = Math.cos(walk);
@@ -1759,6 +1964,7 @@ addEventListener('resize', fit); fit();
   });
   tail.rotation.y = Math.sin(walk * 2) * 0.35 * amp;
   { // everyone chases the ball, or the receiver once he has it
+    if (play === 'run') runT += dt; else runT = 0;
     if (play === 'run') { chase.x = WS.x + WS.vx * 0.35; chase.z = WS.z + WS.vz * 0.35; }
     else { chase.x = ball.position.x + (resting || landed ? 0 : vel.x * 0.3); chase.z = ball.position.z + (resting || landed ? 0 : vel.z * 0.3); }
     if (play === 'int') intStep(dt);
@@ -1846,7 +2052,8 @@ bdS += (dTarget - bdS) * ks;
       lookX += (gx - lookX) * e; lookY += (gy - lookY) * e; lookZ += (gz - lookZ) * e;
     }
   }
-  shk *= Math.exp(-dt * 7); if (shk > 0.01) { camera.position.x += (Math.random() - 0.5) * shk * 1.6; camera.position.y += (Math.random() - 0.5) * shk * 1.2; }   // hit shake
+  fxStep(dt, rdt); tdStep(dt, rdt);
+  shk *= Math.exp(-rdt * 7); if (shk > 0.01) { camera.position.x += (Math.random() - 0.5) * shk * 1.6; camera.position.y += (Math.random() - 0.5) * shk * 1.2; }   // hit shake
   camera.lookAt(lookX, lookY, lookZ);
   renderer.render(scene, camera); requestAnimationFrame(loop);
 })(0);
