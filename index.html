@@ -750,91 +750,81 @@ let bw = 0, bxS = 0, bdS = 19; const camB = new THREE.Vector3();   // bw: how fa
 const pcMats = [], pcCol = new THREE.Color();
 const pm = (op, extra) => { const m = new THREE.MeshBasicMaterial(Object.assign({ color: '#ffd23f', transparent: op < 1, opacity: op, depthWrite: op >= 1 }, extra || {})); pcMats.push(m); return m; };
 const flat = { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, depthWrite: false };
-const trajG = new THREE.Group(); trajG.visible = false; scene.add(trajG);
 const NS = 56, PRED = { sx: 0, sy: 4, sz: 0, vx: 0, vy: 10, vz: -20, t: 1.5 };
-const PU = { uCol: { value: new THREE.Color('#ffd23f') }, uT: { value: 0 }, uMode: { value: 0 }, uCut: { value: 0 }, uLen: { value: 40 }, uProg: { value: 0 }, uA: { value: 1 } };
-const RIB_VS = 'attribute float aS; attribute float aV; varying float vS; varying float vV; void main() { vS = aS; vV = aV; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-const RIB_FS = `uniform vec3 uCol; uniform float uT; uniform float uMode; uniform float uCut; uniform float uLen; uniform float uA; varying float vS; varying float vV;
-void main() {
-  if (vS < uCut) discard;
-  float s = vS * uLen, per = mix(3.6, 2.1, uMode);
-  float ph = fract(s / per - uT * mix(0.8, 2.2, uMode));
-  float dash = smoothstep(0.0, 0.1, ph) * (1.0 - smoothstep(0.52, 0.64, ph));
-  float av = abs(vV);
-#ifdef GROUND
-  float a = max(dash * (1.0 - smoothstep(0.6, 1.0, av)) * 0.32, (1.0 - smoothstep(0.5, 1.0, av)) * 0.09);
-  a *= smoothstep(0.0, 0.05, vS - uCut) * uA; gl_FragColor = vec4(0.02, 0.06, 0.03, a);
-#else
-  float u = av / 0.72;
-  float body = 1.0 - smoothstep(0.8, 1.0, u);
-  float outline = (1.0 - smoothstep(1.0, 1.4, u)) * dash * 0.4;
-  float aB = dash * body;
-  float guide = (1.0 - smoothstep(0.0, 0.7, u)) * 0.26;
-  aB = max(aB, guide * body);
-  float al = max(aB, outline);
-  vec3 c = mix(uCol, vec3(1.0), (1.0 - smoothstep(0.0, 0.75, u)) * 0.95);
-  c = mix(vec3(0.02, 0.04, 0.1), c, aB / max(al, 0.001));
-  float fin = smoothstep(0.0, 0.07, vS - uCut) * (0.7 + 0.3 * smoothstep(0.0, 0.5, vS));
-  gl_FragColor = vec4(c, al * fin * uA);
-#endif
-}`;
-const arcG = new THREE.BufferGeometry(), grdG = new THREE.BufferGeometry();
-for (const g of [arcG, grdG]) { const n = (NS + 1) * 2, idx = [], av = new Float32Array(n), as = new Float32Array(n); for (let i = 0; i <= NS; i++) { av[i * 2] = -1; av[i * 2 + 1] = 1; as[i * 2] = as[i * 2 + 1] = i / NS; if (i < NS) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aV', new THREE.BufferAttribute(av, 1)); g.setAttribute('aS', new THREE.BufferAttribute(as, 1)); g.setIndex(idx); }
-const ribMat = g => new THREE.ShaderMaterial({ uniforms: PU, vertexShader: RIB_VS, fragmentShader: RIB_FS, defines: g ? { GROUND: 1 } : {}, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-const grdM = new THREE.Mesh(grdG, ribMat(true)), arcM = new THREE.Mesh(arcG, ribMat(false)); grdM.frustumCulled = arcM.frustumCulled = false; grdM.renderOrder = 3; arcM.renderOrder = 4; trajG.add(grdM, arcM);
-function updateRibbon() {   // camera-facing glowing ribbon along the real arc + a dark dotted track on the grass under it
-  const pr = PRED, wk = clamp(camera.position.distanceTo(targetG.position) / 70, 0.9, 2.1), hw = (0.78 - 0.14 * bl) * 1.38 * wk * (play === 'fly' ? 0.62 : 1), ghw = 0.42 * wk, pa = arcG.attributes.position.array, pg = grdG.attributes.position.array, sa = arcG.attributes.aS.array, sg = grdG.attributes.aS.array, cp = camera.position;
-  let L = 0, px = pr.sx, py = pr.sy, pz = pr.sz; const gl = Math.hypot(pr.vx, pr.vz) || 1, gx = -pr.vz / gl * ghw, gz = pr.vx / gl * ghw;
-  for (let i = 0; i <= NS; i++) {
-    const tt = pr.t * i / NS, x = pr.sx + pr.vx * tt, y = Math.max(0.3, pr.sy + pr.vy * tt - 15 * tt * tt), z = pr.sz + pr.vz * tt;
-    if (i) L += Math.hypot(x - px, y - py, z - pz); px = x; py = y; pz = z; sa[i * 2] = sa[i * 2 + 1] = sg[i * 2] = sg[i * 2 + 1] = L;
-    let tx = pr.vx, ty = pr.vy - 30 * tt, tz = pr.vz; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
-    const wx = cp.x - x, wy = cp.y - y, wz = cp.z - z; let sx = ty * wz - tz * wy, sy = tz * wx - tx * wz, sz = tx * wy - ty * wx; const sl = Math.hypot(sx, sy, sz) || 1; sx *= hw / sl; sy *= hw / sl; sz *= hw / sl;
-    pa[i * 6] = x - sx; pa[i * 6 + 1] = y - sy; pa[i * 6 + 2] = z - sz; pa[i * 6 + 3] = x + sx; pa[i * 6 + 4] = y + sy; pa[i * 6 + 5] = z + sz;
-    pg[i * 6] = x - gx; pg[i * 6 + 1] = 0.07; pg[i * 6 + 2] = z - gz; pg[i * 6 + 3] = x + gx; pg[i * 6 + 4] = 0.07; pg[i * 6 + 5] = z + gz;
-  }
-  for (let i = 0; i <= NS; i++) { sa[i * 2] = sa[i * 2 + 1] = sg[i * 2] = sg[i * 2 + 1] = sa[i * 2] / (L || 1); }
-  PU.uLen.value = L; arcG.attributes.position.needsUpdate = grdG.attributes.position.needsUpdate = arcG.attributes.aS.needsUpdate = grdG.attributes.aS.needsUpdate = true;
-  if (play === 'fly') { const f = clamp(flyT / pr.t, 0, 1) * NS, i0 = Math.min(NS - 1, Math.floor(f)); PU.uCut.value = lerp(sa[i0 * 2], sa[(i0 + 1) * 2], f - i0); PU.uProg.value = clamp(flyT / pr.t, 0, 1); } else { PU.uCut.value = 0; PU.uProg.value = 0; }
+/* ---- pass preview in the game's own art: chunky pixel dots with a dark-navy outline (like the route ribbons and the ring under your player),
+   a pixel target painted on the turf (like the yard numbers), and a scoreboard-style tag. No glow, no additive blending. ---- */
+const PX = { NAVY: '#08142b', PANEL: '#10203d', GOLD: '#ffe14a', LT: '#cfe0ff' };
+const pxTex = (w, h, fn) => { const k = document.createElement('canvas'); k.width = w; k.height = h; const q = k.getContext('2d'); q.imageSmoothingEnabled = false; fn(q, w, h); const t = new THREE.CanvasTexture(k); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; };
+const dotTex = (fill, shade, hi) => pxTex(10, 10, (q) => {   // a pixel-art ball: navy outline, flat fill, darker lower-right, a little highlight
+  for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) { const r = Math.hypot(x - 4.5, y - 4.5); if (r > 4.75) continue; q.fillStyle = r > 3.6 ? PX.NAVY : (x + y > 11 ? shade : fill); q.fillRect(x, y, 1, 1); }
+  q.fillStyle = hi; q.fillRect(3, 3, 2, 1); q.fillRect(3, 4, 1, 1);
+});
+const dotMat = (fill, shade, hi) => new THREE.SpriteMaterial({ map: dotTex(fill, shade, hi), alphaTest: 0.5, fog: false });
+const DOT_L = dotMat('#ffe14a', '#e0a800', '#fff7b8'), DOT_B = dotMat('#ff9a1f', '#d45f08', '#ffd9a0');   // lob = duck yellow, bullet = bill orange
+const trajG = new THREE.Group(); trajG.visible = false; scene.add(trajG);
+const ND_MAX = 48, dots = [], dshad = [];
+const shM = new THREE.MeshBasicMaterial({ color: 0x08142b, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), shG = new THREE.CircleGeometry(1, 8);
+for (let i = 0; i < ND_MAX; i++) {
+  const s = new THREE.Sprite(DOT_L); s.visible = false; s.renderOrder = 4; trajG.add(s); dots.push(s);
+  const m = new THREE.Mesh(shG, shM); m.rotation.x = -Math.PI / 2; m.position.y = 0.06; m.visible = false; trajG.add(m); dshad.push(m);
 }
-/* landing reticle: soft pad, dashed ring that closes in as the ball comes down, chevrons (lob) / crosshair ticks (bullet), ripple, light pillar, distance tag */
+const ACUM = new Float32Array(NS + 1);
+function updateDots(tt, flying) {   // evenly spaced dots along the real arc, drifting toward the target; the ones the ball has already passed disappear
+  const pr = PRED, wk = clamp(camera.position.distanceTo(targetG.position) / 70, 0.9, 2.1), ks = clamp(camera.position.distanceTo(targetG.position) / 72, 0.85, 2.2);
+  let L = 0, px = pr.sx, py = pr.sy, pz = pr.sz; ACUM[0] = 0;
+  for (let i = 1; i <= NS; i++) { const t = pr.t * i / NS, x = pr.sx + pr.vx * t, y = Math.max(0.3, pr.sy + pr.vy * t - 15 * t * t), z = pr.sz + pr.vz * t; L += Math.hypot(x - px, y - py, z - pz); ACUM[i] = L; px = x; py = y; pz = z; }
+  let sCut = 0; if (flying) { const f = clamp(flyT / pr.t, 0, 1) * NS, i0 = Math.min(NS - 1, Math.floor(f)); sCut = lerp(ACUM[i0], ACUM[i0 + 1], f - i0) + 1.2; }
+  const s0 = Math.max(2.4, sCut), sEnd = L - 5 * ks; let sp = lerp(3.4, 2.5, bl); const flow = lerp(4, 8, bl);
+  if ((sEnd - s0) / sp > ND_MAX) sp = (sEnd - s0) / ND_MAX;
+  const dia = lerp(1.75, 1.35, bl) * wk * (flying ? 0.72 : 1), mat = bl > 0.5 ? DOT_B : DOT_L;
+  let j = 0, k = 0; const ph = (tt * flow) % sp;
+  for (let s = s0 + ph; k < ND_MAX; s += sp, k++) {
+    const d = dots[k], h = dshad[k];
+    if (s > sEnd || s < sCut) { d.visible = h.visible = false; continue; }
+    while (j < NS - 1 && ACUM[j + 1] < s) j++;
+    const f = (s - ACUM[j]) / ((ACUM[j + 1] - ACUM[j]) || 1), t = pr.t * (j + f) / NS;
+    const x = pr.sx + pr.vx * t, y = Math.max(0.3, pr.sy + pr.vy * t - 15 * t * t), z = pr.sz + pr.vz * t;
+    d.material = mat; d.position.set(x, y, z); d.scale.set(dia, dia, 1); d.visible = true;
+    h.position.x = x; h.position.z = z; h.scale.setScalar(dia * 0.42); h.visible = true;
+  }
+}
+/* landing target: painted on the turf like the yard markers. Lob = ring + center dot, bullet = corner brackets + crosshair. A second ring closes in as the ball comes down. */
 const targetG = new THREE.Group(); targetG.visible = false; scene.add(targetG);
-const RET_FS = `uniform vec3 uCol; uniform float uT; uniform float uMode; uniform float uProg; uniform float uA; varying vec2 vUv;
-float ring(float r, float r0, float w) { return 1.0 - smoothstep(w * 0.55, w, abs(r - r0)); }
-void main() {
-  vec2 p = (vUv - 0.5) * 2.0; float r = length(p); if (r > 1.0) discard; float ang = atan(p.y, p.x);
-  float disc = (1.0 - smoothstep(0.0, 0.62, r)) * 0.2;
-  float rim = ring(r, 0.58, 0.04) * 0.95;
-  float ro = mix(0.95, 0.66, uProg);
-  float seg = step(0.5, fract(ang / 6.2832 * 16.0 + uT * 0.1));
-  float outer = ring(r, ro, 0.055) * seg;
-  float rp = fract(uT * 0.8), rip = ring(r, 0.1 + rp * 0.46, 0.07) * (1.0 - rp) * 0.85;
-  vec2 q = vec2(max(abs(p.x), abs(p.y)), min(abs(p.x), abs(p.y)));
-  float bob = 0.03 * sin(uT * 6.0);
-  float chev = (1.0 - smoothstep(0.03, 0.065, abs(q.x - (0.77 + q.y * 1.0 + bob)))) * step(q.y, 0.15) * (1.0 - uMode);
-  float tick = (1.0 - smoothstep(0.012, 0.035, q.y)) * step(0.66, q.x) * step(q.x, 0.9) * uMode;
-  float cd = 1.0 - smoothstep(0.05, 0.085, r);
-  float a = clamp(disc + rim + outer + rip + chev * 0.95 + tick * 0.9, 0.0, 1.0);
-  vec3 col = mix(uCol, vec3(1.0), clamp(cd + rim * 0.3 + chev * 0.35 + tick * 0.35, 0.0, 1.0));
-  a = max(a, cd);
-  float sh = (1.0 - smoothstep(0.8, 1.0, r)) * 0.24, tot = a + sh * (1.0 - a);
-  gl_FragColor = vec4((col * a) / max(tot, 0.001), tot * uA);
-}`;
-const retM = new THREE.ShaderMaterial({ uniforms: PU, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: RET_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-const retP = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), retM); retP.rotation.x = -Math.PI / 2; retP.position.y = 0.04; retP.renderOrder = 5; targetG.add(retP);
-const pilM = new THREE.ShaderMaterial({ uniforms: PU, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `uniform vec3 uCol; uniform float uT; uniform float uA; varying vec2 vUv;
-void main() { float h = vUv.y, x = abs(vUv.x - 0.5) * 2.0; float a = pow(1.0 - h, 1.5) * (1.0 - smoothstep(0.1, 1.0, x)) * 0.5; a += smoothstep(0.75, 1.0, sin((h * 4.0 - uT * 1.4) * 6.2832) * 0.5 + 0.5) * 0.22 * (1.0 - h) * (1.0 - x); gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.35), a * uA); }`, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-for (const ry of [0, Math.PI / 2]) { const g = new THREE.PlaneGeometry(2.6, 9); g.translate(0, 4.5, 0); const m = new THREE.Mesh(g, pilM); m.rotation.y = ry; m.renderOrder = 6; targetG.add(m); }
-const tagCv = document.createElement('canvas'); tagCv.width = 192; tagCv.height = 76; const tagCx = tagCv.getContext('2d'), tagTex = new THREE.CanvasTexture(tagCv); tagTex.minFilter = THREE.LinearFilter;
-const tagSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true, depthTest: false, depthWrite: false, fog: false })); tagSp.scale.set(14.4, 5.7, 1); tagSp.position.set(11.5, 2.4, 0); tagSp.renderOrder = 9; targetG.add(tagSp);
-let tagKey = '';
-function drawTag(mode, yds, hex) {
-  const k = mode + yds + hex; if (k === tagKey) return; tagKey = k; const q = tagCx, W = 192, H = 76; q.clearRect(0, 0, W, H);
-  const rr = (x, y, w, h, r) => { q.beginPath(); q.moveTo(x + r, y); q.arcTo(x + w, y, x + w, y + h, r); q.arcTo(x + w, y + h, x, y + h, r); q.arcTo(x, y + h, x, y, r); q.arcTo(x, y, x + w, y, r); q.closePath(); };
-  rr(6, 6, W - 12, H - 12, 12); q.fillStyle = 'rgba(8,14,34,0.78)'; q.fill(); q.lineWidth = 3; q.strokeStyle = hex; q.stroke();
-  q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = '11px "Press Start 2P", monospace'; q.fillStyle = hex; q.fillText(mode, W / 2, 25);
-  q.font = '19px "Press Start 2P", monospace'; q.fillStyle = '#ffffff'; q.fillText(yds + ' YD', W / 2, 52); tagTex.needsUpdate = true;
+const tgtMat = map => new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+const band = (q, cx, cy, r0, r1, col) => { for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) { const r = Math.hypot(x + 0.5 - cx, y + 0.5 - cy); if (r >= r0 && r < r1) { q.fillStyle = col; q.fillRect(x, y, 1, 1); } } };
+const TEX_LOB = (fill) => pxTex(32, 32, (q) => { band(q, 16, 16, 7.4, 11.8, PX.NAVY); band(q, 16, 16, 8.6, 10.6, fill); band(q, 16, 16, 0, 3.8, PX.NAVY); band(q, 16, 16, 0, 2.5, fill); });
+const TEX_BUL = (fill) => pxTex(32, 32, (q) => {
+  const L = (x, y, w, h, c) => { q.fillStyle = c; q.fillRect(x, y, w, h); };
+  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {   // four L-shaped corner brackets
+    const ox = sx > 0 ? 5 : 26, oy = sy > 0 ? 5 : 26, hx = sx > 0 ? 0 : -1;
+    L(ox - 1 + (sx > 0 ? 0 : -7), oy - 1 + (sy > 0 ? 0 : -3), 8, 4, PX.NAVY); L(ox - 1 + (sx > 0 ? 0 : -3), oy - 1 + (sy > 0 ? 0 : -7), 4, 8, PX.NAVY);
+    L(ox + (sx > 0 ? 0 : -6), oy + (sy > 0 ? 0 : -2), 6, 2, fill); L(ox + (sx > 0 ? 0 : -2), oy + (sy > 0 ? 0 : -6), 2, 6, fill);
+  }
+  L(13, 15, 6, 2, PX.NAVY); L(15, 13, 2, 6, PX.NAVY); L(12, 14, 8, 4, PX.NAVY); L(14, 12, 4, 8, PX.NAVY); L(13, 15, 6, 2, fill); L(15, 13, 2, 6, fill);   // crosshair
+});
+const TEX_PING = (fill) => pxTex(32, 32, (q) => { band(q, 16, 16, 12.4, 16, PX.NAVY); band(q, 16, 16, 13.6, 15.2, fill); });
+const tgtL = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 9.5), tgtMat(TEX_LOB('#ffe14a'))), tgtB = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 9.5), tgtMat(TEX_BUL('#ff9a1f')));
+const pingL = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 9.5), tgtMat(TEX_PING('#ffe14a'))), pingB = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 9.5), tgtMat(TEX_PING('#ff9a1f')));
+for (const m of [tgtL, tgtB, pingL, pingB]) { m.rotation.x = -Math.PI / 2; m.position.y = 0.04; targetG.add(m); } tgtL.renderOrder = tgtB.renderOrder = 5; pingL.renderOrder = pingB.renderOrder = 6;
+const arrowSp = (() => {   // a chunky pixel arrow bobbing over the spot, same navy outline + flat fill
+  const P = ['...11111...', '..1aaaaa1..', '..1aaaaa1..', '..1aaaaa1..', '..1aaaaa1..', '111aaaaa111', '1aaaaaaaaa1', '.1aaaaaaa1.', '..1aaaaa1..', '...1aaa1...', '....1a1....', '.....1.....'];
+  const t = pxTex(11, 12, (q) => { P.forEach((row, y) => { for (let x = 0; x < 11; x++) { const c = row[x]; if (c === '.') continue; q.fillStyle = c === '1' ? PX.NAVY : PX.GOLD; q.fillRect(x, y, 1, 1); } }); q.fillStyle = '#fff7b8'; q.fillRect(3, 1, 1, 4); });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, alphaTest: 0.5, fog: false })); s.scale.set(3.6, 3.93, 1); s.renderOrder = 7; targetG.add(s); return s; })();
+const tagCv = document.createElement('canvas'); tagCv.width = 104; tagCv.height = 40; const tagCx = tagCv.getContext('2d'), tagTex = new THREE.CanvasTexture(tagCv); tagTex.magFilter = THREE.NearestFilter; tagTex.minFilter = THREE.NearestFilter; tagTex.generateMipmaps = false;
+const tagSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true, depthTest: false, depthWrite: false, fog: false })); tagSp.scale.set(14.4, 5.54, 1); tagSp.position.set(12.6, 2.4, 0); tagSp.renderOrder = 9; targetG.add(tagSp);
+let tagKey = ''; if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { tagKey = ''; });
+function drawTag(mode, yds, hex) {   // same look as the scoreboard: navy panel, yellow border, hard black drop shadow, Press Start 2P
+  const k = mode + yds + hex; if (k === tagKey) return; tagKey = k; const q = tagCx, W = 104, H = 40; q.clearRect(0, 0, W, H); q.imageSmoothingEnabled = false;
+  q.fillStyle = '#000'; q.fillRect(1, 4, W - 2, H - 4); q.fillStyle = PX.GOLD; q.fillRect(1, 0, W - 2, H - 4); q.fillRect(0, 1, W, H - 6); q.fillStyle = PX.PANEL; q.fillRect(3, 3, W - 6, H - 10);
+  q.textAlign = 'center'; q.textBaseline = 'alphabetic'; q.font = '8px "Press Start 2P", monospace'; q.fillStyle = hex; q.fillText(mode, W / 2, 14);
+  const num = String(yds); q.font = '16px "Press Start 2P", monospace'; const w1 = q.measureText(num).width; q.font = '8px "Press Start 2P", monospace'; const w2 = q.measureText(' YD').width, x0 = Math.round((W - w1 - w2) / 2);
+  q.textAlign = 'left'; q.font = '16px "Press Start 2P", monospace'; q.fillStyle = '#fff'; q.fillText(num, x0, 31); q.font = '8px "Press Start 2P", monospace'; q.fillStyle = PX.LT; q.fillText(' YD', x0 + w1, 31); tagTex.needsUpdate = true;
+}
+function updateTarget(tt, flying) {   // stepped (pixel-style) motion only: the ping ring closes in, the arrow bobs
+  const bul = bl > 0.5, q = Math.round; tgtL.visible = !bul; tgtB.visible = bul; pingL.visible = !bul; pingB.visible = bul;
+  const pg = flying ? clamp(flyT / PRED.t, 0, 1) : (tt % 1.1) / 1.1, sc = flying ? lerp(1.9, 1, pg) : lerp(1.55, 1, pg);
+  const st = q(sc * 8) / 8; pingL.scale.set(st, st, 1); pingB.scale.set(st, st, 1);
+  arrowSp.visible = !flying; arrowSp.position.set(0, 6 + q(Math.sin(tt * 5) * 1.2) * 0.7, 0); tagSp.visible = !flying;
 }
 const bShadow = new THREE.Mesh(new THREE.CircleGeometry(1.2, 12), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
 bShadow.rotation.x = -Math.PI / 2; bShadow.position.y = 0.04; bShadow.visible = false; scene.add(bShadow);
@@ -4391,11 +4381,11 @@ function replayStep(rdt) {
   const framing = prev || play === 'fly';
   trajG.visible = prev || (play === 'fly' && !bounced); targetG.visible = framing;
   if (framing) {
-    const tt = last / 1000;
-    pcCol.setHSL(0.34 * (1 - sP), 0.95, 0.55); PU.uCol.value.copy(pcCol); PU.uT.value = tt; PU.uMode.value = bl; for (const m of pcMats) m.color.copy(pcCol);   // green = soft, red = hard
-    if (trajG.visible) updateRibbon();
-    targetG.position.set(LAND.x, 0.08, LAND.z); { const ks = clamp(camera.position.distanceTo(targetG.position) / 72, 0.85, 2.2); targetG.scale.set(ks, ks, ks); tagSp.visible = play !== 'fly'; }
-    drawTag(bl > 0.5 ? 'BULLET' : 'LOB', Math.round((LZ - LAND.z) / YU), '#' + pcCol.getHexString());
+    const tt = last / 1000, flying = play === 'fly';
+    targetG.position.set(LAND.x, 0.08, LAND.z); { const ks = clamp(camera.position.distanceTo(targetG.position) / 72, 0.85, 2.2); targetG.scale.set(ks, ks, ks); }
+    if (trajG.visible) updateDots(tt, flying);
+    updateTarget(tt, flying);
+    drawTag(bl > 0.5 ? 'BULLET' : 'LOB', Math.round((LZ - LAND.z) / YU), bl > 0.5 ? '#ff9a1f' : '#ffe14a');
   }
   bShadow.visible = play === 'fly';
   if (play === 'fly') { bShadow.position.x = ball.position.x; bShadow.position.z = ball.position.z; bShadow.scale.setScalar(Math.max(0.5, 1.6 - Math.max(0, ball.position.y - 0.5) * 0.06)); }
