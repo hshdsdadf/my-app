@@ -580,7 +580,7 @@ function jDraw() {
   q.fillStyle = '#05122c'; q.fillRect(8, 86, 240, 20); const dd = document.getElementById('sbD'); txt(dd ? dd.textContent : '', 128, 96, 9, dd && dd.style.color || '#6dff7a');
 }
 function stadiumStep(rdt) {
-  const S = STAD; S.t += rdt; camMenStep(rdt); STN.step(rdt, S);
+  const S = STAD; S.t += rdt; camMenStep(rdt); refStep(rdt); STN.step(rdt, S);
   if (S.sky) S.sky.position.copy(camera.position);
   // events: scoring / turnovers set crowd hype and a jumbotron message
   if (typeof score === 'number') {
@@ -750,82 +750,22 @@ let bw = 0, bxS = 0, bdS = 19; const camB = new THREE.Vector3();   // bw: how fa
 const pcMats = [], pcCol = new THREE.Color();
 const pm = (op, extra) => { const m = new THREE.MeshBasicMaterial(Object.assign({ color: '#ffd23f', transparent: op < 1, opacity: op, depthWrite: op >= 1 }, extra || {})); pcMats.push(m); return m; };
 const flat = { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, depthWrite: false };
-const NS = 56, PRED = { sx: 0, sy: 4, sz: 0, vx: 0, vy: 10, vz: -20, t: 1.5 };
-/* ---- pass preview in the game's own art: chunky pixel dots with a dark-navy outline (like the route ribbons and the ring under your player),
-   a pixel target painted on the turf (like the yard numbers), and a scoreboard-style tag. No glow, no additive blending. ---- */
-const PX = { NAVY: '#08142b', PANEL: '#10203d', GOLD: '#ffe14a', LT: '#cfe0ff' };
-const pxTex = (w, h, fn) => { const k = document.createElement('canvas'); k.width = w; k.height = h; const q = k.getContext('2d'); q.imageSmoothingEnabled = false; fn(q, w, h); const t = new THREE.CanvasTexture(k); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; };
-const dotTex = (fill, shade, hi) => pxTex(10, 10, (q) => {   // a pixel-art ball: navy outline, flat fill, darker lower-right, a little highlight
-  for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) { const r = Math.hypot(x - 4.5, y - 4.5); if (r > 4.75) continue; q.fillStyle = r > 3.6 ? PX.NAVY : (x + y > 11 ? shade : fill); q.fillRect(x, y, 1, 1); }
-  q.fillStyle = hi; q.fillRect(3, 3, 2, 1); q.fillRect(3, 4, 1, 1);
-});
-const dotMat = (fill, shade, hi) => new THREE.SpriteMaterial({ map: dotTex(fill, shade, hi), alphaTest: 0.5, fog: false });
-const DOT_L = dotMat('#ffe14a', '#e0a800', '#fff7b8'), DOT_B = dotMat('#ff9a1f', '#d45f08', '#ffd9a0');   // lob = duck yellow, bullet = bill orange
-const trajG = new THREE.Group(); trajG.visible = false; scene.add(trajG);
-const ND_MAX = 48, dots = [], dshad = [];
-const shM = new THREE.MeshBasicMaterial({ color: 0x08142b, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), shG = new THREE.CircleGeometry(1, 8);
-for (let i = 0; i < ND_MAX; i++) {
-  const s = new THREE.Sprite(DOT_L); s.visible = false; s.renderOrder = 4; trajG.add(s); dots.push(s);
-  const m = new THREE.Mesh(shG, shM); m.rotation.x = -Math.PI / 2; m.position.y = 0.06; m.visible = false; trajG.add(m); dshad.push(m);
-}
-const ACUM = new Float32Array(NS + 1);
-function updateDots(tt, flying) {   // evenly spaced dots along the real arc, drifting toward the target; the ones the ball has already passed disappear
-  const pr = PRED, wk = clamp(camera.position.distanceTo(targetG.position) / 70, 0.9, 2.1), ks = clamp(camera.position.distanceTo(targetG.position) / 72, 0.85, 2.2);
-  let L = 0, px = pr.sx, py = pr.sy, pz = pr.sz; ACUM[0] = 0;
-  for (let i = 1; i <= NS; i++) { const t = pr.t * i / NS, x = pr.sx + pr.vx * t, y = Math.max(0.3, pr.sy + pr.vy * t - 15 * t * t), z = pr.sz + pr.vz * t; L += Math.hypot(x - px, y - py, z - pz); ACUM[i] = L; px = x; py = y; pz = z; }
-  let sCut = 0; if (flying) { const f = clamp(flyT / pr.t, 0, 1) * NS, i0 = Math.min(NS - 1, Math.floor(f)); sCut = lerp(ACUM[i0], ACUM[i0 + 1], f - i0) + 1.2; }
-  const s0 = Math.max(2.4, sCut), sEnd = L - 5 * ks; let sp = lerp(3.4, 2.5, bl); const flow = lerp(4, 8, bl);
-  if ((sEnd - s0) / sp > ND_MAX) sp = (sEnd - s0) / ND_MAX;
-  const dia = lerp(1.75, 1.35, bl) * wk * (flying ? 0.72 : 1), mat = bl > 0.5 ? DOT_B : DOT_L;
-  let j = 0, k = 0; const ph = (tt * flow) % sp;
-  for (let s = s0 + ph; k < ND_MAX; s += sp, k++) {
-    const d = dots[k], h = dshad[k];
-    if (s > sEnd || s < sCut) { d.visible = h.visible = false; continue; }
-    while (j < NS - 1 && ACUM[j + 1] < s) j++;
-    const f = (s - ACUM[j]) / ((ACUM[j + 1] - ACUM[j]) || 1), t = pr.t * (j + f) / NS;
-    const x = pr.sx + pr.vx * t, y = Math.max(0.3, pr.sy + pr.vy * t - 15 * t * t), z = pr.sz + pr.vz * t;
-    d.material = mat; d.position.set(x, y, z); d.scale.set(dia, dia, 1); d.visible = true;
-    h.position.x = x; h.position.z = z; h.scale.setScalar(dia * 0.42); h.visible = true;
-  }
-}
-/* landing target: painted on the turf like the yard markers. Lob = ring + center dot, bullet = corner brackets + crosshair. A second ring closes in as the ball comes down. */
+const trajG = new THREE.Group(), dots = [], gms = []; trajG.visible = false; scene.add(trajG);
+{ const mA = pm(1), mW = new THREE.MeshBasicMaterial({ color: '#ffffff' }), mG = new THREE.MeshBasicMaterial(Object.assign({ color: 0x000000, transparent: true, opacity: 0.3 }, flat));
+  for (let i = 0; i < ND; i++) {
+    const k = 0.7 + 0.6 * i / ND, d = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), i % 3 === 2 ? mW : mA); d.scale.setScalar(k); trajG.add(d); dots.push(d);
+    if (!(i & 1)) { const g = new THREE.Mesh(new THREE.PlaneGeometry(0.55 * k, 0.55 * k), mG); g.rotation.x = -Math.PI / 2; trajG.add(g); gms.push(g); }   // ground shadow of the arc
+  } }
 const targetG = new THREE.Group(); targetG.visible = false; scene.add(targetG);
-const tgtMat = map => new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
-const band = (q, cx, cy, r0, r1, col) => { for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) { const r = Math.hypot(x + 0.5 - cx, y + 0.5 - cy); if (r >= r0 && r < r1) { q.fillStyle = col; q.fillRect(x, y, 1, 1); } } };
-const TEX_LOB = (fill) => pxTex(32, 32, (q) => { band(q, 16, 16, 7.4, 11.8, PX.NAVY); band(q, 16, 16, 8.6, 10.6, fill); band(q, 16, 16, 0, 3.8, PX.NAVY); band(q, 16, 16, 0, 2.5, fill); });
-const TEX_BUL = (fill) => pxTex(32, 32, (q) => {
-  const L = (x, y, w, h, c) => { q.fillStyle = c; q.fillRect(x, y, w, h); };
-  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {   // four L-shaped corner brackets
-    const ox = sx > 0 ? 5 : 26, oy = sy > 0 ? 5 : 26, hx = sx > 0 ? 0 : -1;
-    L(ox - 1 + (sx > 0 ? 0 : -7), oy - 1 + (sy > 0 ? 0 : -3), 8, 4, PX.NAVY); L(ox - 1 + (sx > 0 ? 0 : -3), oy - 1 + (sy > 0 ? 0 : -7), 4, 8, PX.NAVY);
-    L(ox + (sx > 0 ? 0 : -6), oy + (sy > 0 ? 0 : -2), 6, 2, fill); L(ox + (sx > 0 ? 0 : -2), oy + (sy > 0 ? 0 : -6), 2, 6, fill);
-  }
-  L(13, 15, 6, 2, PX.NAVY); L(15, 13, 2, 6, PX.NAVY); L(12, 14, 8, 4, PX.NAVY); L(14, 12, 4, 8, PX.NAVY); L(13, 15, 6, 2, fill); L(15, 13, 2, 6, fill);   // crosshair
-});
-const TEX_PING = (fill) => pxTex(32, 32, (q) => { band(q, 16, 16, 12.4, 16, PX.NAVY); band(q, 16, 16, 13.6, 15.2, fill); });
-const tgtL = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 9.5), tgtMat(TEX_LOB('#ffe14a'))), tgtB = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 9.5), tgtMat(TEX_BUL('#ff9a1f')));
-const pingL = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 9.5), tgtMat(TEX_PING('#ffe14a'))), pingB = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 9.5), tgtMat(TEX_PING('#ff9a1f')));
-for (const m of [tgtL, tgtB, pingL, pingB]) { m.rotation.x = -Math.PI / 2; m.position.y = 0.04; targetG.add(m); } tgtL.renderOrder = tgtB.renderOrder = 5; pingL.renderOrder = pingB.renderOrder = 6;
-const arrowSp = (() => {   // a chunky pixel arrow bobbing over the spot, same navy outline + flat fill
-  const P = ['...11111...', '..1aaaaa1..', '..1aaaaa1..', '..1aaaaa1..', '..1aaaaa1..', '111aaaaa111', '1aaaaaaaaa1', '.1aaaaaaa1.', '..1aaaaa1..', '...1aaa1...', '....1a1....', '.....1.....'];
-  const t = pxTex(11, 12, (q) => { P.forEach((row, y) => { for (let x = 0; x < 11; x++) { const c = row[x]; if (c === '.') continue; q.fillStyle = c === '1' ? PX.NAVY : PX.GOLD; q.fillRect(x, y, 1, 1); } }); q.fillStyle = '#fff7b8'; q.fillRect(3, 1, 1, 4); });
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, alphaTest: 0.5, fog: false })); s.scale.set(3.6, 3.93, 1); s.renderOrder = 7; targetG.add(s); return s; })();
-const tagCv = document.createElement('canvas'); tagCv.width = 104; tagCv.height = 40; const tagCx = tagCv.getContext('2d'), tagTex = new THREE.CanvasTexture(tagCv); tagTex.magFilter = THREE.NearestFilter; tagTex.minFilter = THREE.NearestFilter; tagTex.generateMipmaps = false;
-const tagSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true, depthTest: false, depthWrite: false, fog: false })); tagSp.scale.set(14.4, 5.54, 1); tagSp.position.set(12.6, 2.4, 0); tagSp.renderOrder = 9; targetG.add(tagSp);
-let tagKey = ''; if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { tagKey = ''; });
-function drawTag(mode, yds, hex) {   // same look as the scoreboard: navy panel, yellow border, hard black drop shadow, Press Start 2P
-  const k = mode + yds + hex; if (k === tagKey) return; tagKey = k; const q = tagCx, W = 104, H = 40; q.clearRect(0, 0, W, H); q.imageSmoothingEnabled = false;
-  q.fillStyle = '#000'; q.fillRect(1, 4, W - 2, H - 4); q.fillStyle = PX.GOLD; q.fillRect(1, 0, W - 2, H - 4); q.fillRect(0, 1, W, H - 6); q.fillStyle = PX.PANEL; q.fillRect(3, 3, W - 6, H - 10);
-  q.textAlign = 'center'; q.textBaseline = 'alphabetic'; q.font = '8px "Press Start 2P", monospace'; q.fillStyle = hex; q.fillText(mode, W / 2, 14);
-  const num = String(yds); q.font = '16px "Press Start 2P", monospace'; const w1 = q.measureText(num).width; q.font = '8px "Press Start 2P", monospace'; const w2 = q.measureText(' YD').width, x0 = Math.round((W - w1 - w2) / 2);
-  q.textAlign = 'left'; q.font = '16px "Press Start 2P", monospace'; q.fillStyle = '#fff'; q.fillText(num, x0, 31); q.font = '8px "Press Start 2P", monospace'; q.fillStyle = PX.LT; q.fillText(' YD', x0 + w1, 31); tagTex.needsUpdate = true;
-}
-function updateTarget(tt, flying) {   // stepped (pixel-style) motion only: the ping ring closes in, the arrow bobs
-  const bul = bl > 0.5, q = Math.round; tgtL.visible = !bul; tgtB.visible = bul; pingL.visible = !bul; pingB.visible = bul;
-  const pg = flying ? clamp(flyT / PRED.t, 0, 1) : (tt % 1.1) / 1.1, sc = flying ? lerp(1.9, 1, pg) : lerp(1.55, 1, pg);
-  const st = q(sc * 8) / 8; pingL.scale.set(st, st, 1); pingB.scale.set(st, st, 1);
-  arrowSp.visible = !flying; arrowSp.position.set(0, 6 + q(Math.sin(tt * 5) * 1.2) * 0.7, 0); tagSp.visible = !flying;
-}
+const tFlat = (g, m, y) => { const o = new THREE.Mesh(g, m); o.rotation.x = -Math.PI / 2; o.position.y = y; targetG.add(o); return o; };
+tFlat(new THREE.PlaneGeometry(5.4, 5.4), pm(0.2, flat), 0);
+const rip = tFlat(new THREE.RingGeometry(2.6, 3.2, 4, 1), pm(0.7, flat), 0.01); rip.rotation.z = Math.PI / 4;   // ripple that pulses outward
+const cdot = tFlat(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial(Object.assign({ color: '#ffffff' }, flat)), 0.03); cdot.rotation.z = Math.PI / 4;
+const brk = new THREE.Group(); targetG.add(brk); { const bm = pm(1, flat);   // corner brackets
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const a = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.4), bm), b = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 1.5), bm);
+    a.position.set(sx * 2.15, 0.1, sz * 2.7); b.position.set(sx * 2.7, 0.1, sz * 2.15); brk.add(a, b);
+  } }
 const bShadow = new THREE.Mesh(new THREE.CircleGeometry(1.2, 12), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
 bShadow.rotation.x = -Math.PI / 2; bShadow.position.y = 0.04; bShadow.visible = false; scene.add(bShadow);
 const puffs = [], pfA = new THREE.MeshBasicMaterial({ color: '#b9e6a8' }), pfB = new THREE.MeshBasicMaterial({ color: '#5fae5a' });
@@ -839,9 +779,13 @@ function pv(p) { const k = bl; return [(18 + 26 * p) * (1 - k) + (30 + 42 * p) *
 function predict(march, start) {   // same physics as the real throw
   if (start) _s.copy(start); else { _s.copy(THROWP); body.localToWorld(_s); }
   const pw = pv(sP), sp = pw[0], vy = pw[1], vx = Math.sin(sA) * sp, vz = Math.cos(sA) * sp;
-  const t = (vy + Math.sqrt(vy * vy + 60 * Math.max(0, _s.y - 0.6))) / 30;
+  const t = (vy + Math.sqrt(vy * vy + 60 * Math.max(0, _s.y - 0.6))) / 30, ph = march ? (last / 1000 * 1.6) % 1 : 0;
   LAND.set(_s.x + vx * t, 0, _s.z + vz * t); APEX = _s.y + vy * vy / 60;
-  PRED.sx = _s.x; PRED.sy = _s.y; PRED.sz = _s.z; PRED.vx = vx; PRED.vy = vy; PRED.vz = vz; PRED.t = t;
+  for (let i = 0; i < ND; i++) {
+    const tt = t * (i + ph) / ND; arcT[i] = tt;
+    const x = _s.x + vx * tt, y = Math.max(0.3, _s.y + vy * tt - 15 * tt * tt), z = _s.z + vz * tt;
+    dots[i].position.set(x, y, z); if (!(i & 1)) gms[i >> 1].position.set(x, 0.06, z);
+  }
 }
 function fitDist(cx, cz) {   // smallest camera distance that keeps the QB and the landing spot on screen (smooth, no stepping)
   const ccx = Math.max(-PW / 2 + 15, Math.min(PW / 2 - 15, cx));
@@ -2445,6 +2389,7 @@ function startRush() {
   qpx = P.x; qpz = P.z; qvx = qvz = 0; live = true;
 }
 function popText(txt, col, px, pz) {
+  if (REFON) refHook(txt, px, pz);
   _v.set(px === undefined ? P.x : px, 6.5, pz === undefined ? P.z : pz).project(camera);
   const d = document.createElement('div'); d.className = 'acc'; d.textContent = txt; d.style.color = col;
   d.style.left = (_v.x * 0.5 + 0.5) * RW + 'px'; d.style.top = (-_v.y * 0.5 + 0.5) * RH + 'px';
@@ -2884,7 +2829,7 @@ function kickResult() {
     document.body.appendChild(b); setTimeout(() => b.remove(), 3500);
     try { if (navigator.vibrate) navigator.vibrate([40, 40, 40, 40, 120]); } catch (e) {}
   } else {
-    SFX.groan(); const el = document.createElement('div'); el.id = 'kRes'; el.innerHTML = 'NO GOOD<small>' + r.why + '</small>'; document.body.appendChild(el);
+    SFX.groan(); refSignal('fgno'); const el = document.createElement('div'); el.id = 'kRes'; el.innerHTML = 'NO GOOD<small>' + r.why + '</small>'; document.body.appendChild(el);
     shk = Math.max(shk, 0.3);
   }
 }
@@ -3065,7 +3010,7 @@ sbEl.innerHTML = '<div class="sbr"><div class="sbt you"><b>YOU</b><i id="sbY">0<
 document.body.appendChild(sbEl);
 { const v = document.createElement('div'); v.id = 'vig'; document.body.appendChild(v); }
 const sbToastEl = document.createElement('div'); sbToastEl.id = 'sbToast'; document.body.appendChild(sbToastEl);
-function sbToast(t) { sbToastEl.textContent = t; sbToastEl.classList.remove('on'); void sbToastEl.offsetWidth; sbToastEl.classList.add('on'); }
+function sbToast(t) { if (REFON) refToast(t); sbToastEl.textContent = t; sbToastEl.classList.remove('on'); void sbToastEl.offsetWidth; sbToastEl.classList.add('on'); }
 function sbAdvance() {   // between plays: a quarter that ran out rolls over
   if (!qOver) return; qOver = false;
   if (quarter < 4) { quarter++; gClock = 300; sbToast('QUARTER ' + quarter); } else { gFinal = true; sbToast('FINAL'); }
@@ -4194,6 +4139,94 @@ function camMenStep(rdt) {
 }
 let _cmv = null;
 
+/* ================= REFEREES: striped-shirt ducks that jog around the play (always off to the side, never blocking anything) and give the real signals ================= */
+var REFON = false;
+const REFS = [], REF = { az: null, lk: '', lt: -9, sc: null, cs: null }, REFLAGS = [], _rfb = new THREE.Vector3();
+function makeRefDuck(capCol, x, z) {
+  const g = new THREE.Group(), tb = new THREE.Group(); g.add(tb);
+  const BLK = '#15171c', WHT = '#f2f2ec', SK = YL, legs = [];
+  for (const s of [-1, 1]) { const L = new THREE.Group(); L.position.set(s * 0.35, 0.6, 0); bx(0.34, 0.6, 0.34, 0, -0.3, 0, BLK, L); bx(0.46, 0.14, 0.7, 0, -0.56, 0.18, '#0c0d10', L); g.add(L); legs.push(L); }
+  for (let i = 0; i < 7; i++) bx(1.3 / 7, 1.0, 1.0, -0.65 + 1.3 / 7 * (i + 0.5), 1.1, 0, i % 2 ? WHT : BLK, tb);   // the black-and-white striped shirt
+  bx(1.34, 0.12, 1.04, 0, 0.64, 0, BLK, tb); bx(0.62, 0.12, 0.2, 0, 1.64, 0.46, WHT, tb); bx(0.45, 0.3, 0.4, 0, 0.95, -0.7, SK, tb);   // belt, collar, tail
+  const head = new THREE.Group(); head.position.set(0, 2.2, 0); tb.add(head);
+  bx(1.0, 0.9, 1.0, 0, 0.25, 0.05, SK, head);
+  bx(1.08, 0.3, 1.1, 0, 0.78, 0.02, capCol, head); bx(0.9, 0.08, 0.6, 0, 0.66, 0.68, capCol, head); bx(1.1, 0.07, 1.12, 0, 0.64, 0.02, WHT, head);   // the cap: white for the referee, black for the crew
+  bx(0.16, 0.2, 0.08, -0.25, 0.3, 0.52, '#111', head); bx(0.16, 0.2, 0.08, 0.25, 0.3, 0.52, '#111', head);
+  bx(0.8, 0.18, 0.55, 0, -0.05, 0.75, OR, head); bx(0.14, 0.12, 0.14, 0, -0.26, 0.62, '#c8ccd4', head);   // bill + whistle
+  const arms = [1, -1].map(s => {   // wings hang from the shoulder, so they can swing up, out and across
+    const A = new THREE.Group(); A.position.set(s * 0.8, 1.55, 0); A.rotation.order = 'YXZ'; A.scale.set(1.1, 1.45, 1.1); tb.add(A);
+    bx(0.3, 0.55, 0.5, 0, -0.275, 0, WHT, A); bx(0.32, 0.1, 0.52, 0, -0.5, 0, BLK, A); const hand = bx(0.3, 0.3, 0.46, 0, -0.7, 0, SK, A); A.userData.hand = hand; return A; });
+  const sh = new THREE.Mesh(new THREE.CircleGeometry(1.15, 10), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.35, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.04; g.add(sh);
+  g.scale.setScalar(1.5); g.position.set(x, 0, z); scene.add(g); SCENERY.add(g);
+  const o = { g, tb, head, legs, arms, x, z, vx: 0, vz: 0, yaw: Math.PI, ph: Math.random() * 6, sig: null }; REFS.push(o); return o;
+}
+// 0 referee (white cap, behind the offense, off to one side)  1 line judge  2 head linesman (the two sidelines)  3 side judge  4 back judge (deep)
+['#f2f2ec', '#15171c', '#15171c', '#15171c', '#15171c'].forEach((c, i) => makeRefDuck(c, [14, -31, 31, -31, 10][i], 0));
+REFON = true;
+const REF_DUR = { td: 3.4, fgok: 2.8, fgno: 2.8, inc: 2.1, first: 2.3, oob: 2.1, flag: 2.5 };
+function refSignal(k, o) {
+  o = o || {}; const now = last / 1000;
+  if (k === 'inc' && REF.lk === 'oob' && now - REF.lt < 4) return;   // a pass that went out of bounds is already being signaled
+  const give = (r, ex) => { if (r.sig && r.sig.k === k && r.sig.t < r.sig.dur * 0.5) return; r.sig = Object.assign({ k, t: 0, dur: REF_DUR[k], thrown: false }, ex || {}); };
+  const near = (list, x, z) => list.reduce((a, b) => Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a);
+  REF.lk = k; REF.lt = now; const bz = REF.az === null ? 0 : REF.az;
+  if (k === 'td') REFS.forEach(r => give(r, { t: -Math.random() * 0.3 }));
+  else if (k === 'fgok' || k === 'fgno') { const end = play === 'kick' ? -1 : 1; for (const i of [3, 4, 0]) give(REFS[i], { face: i ? (end > 0 ? Math.PI : 0) : undefined, wk: i === 0 }); }
+  else if (k === 'inc') { give(REFS[0]); give(near(REFS.slice(1), REFS[0].x, bz)); }
+  else if (k === 'first') { const r = REFS[0], fz = o.fdz === undefined ? bz - 18 : o.fdz; give(r, { face: Math.atan2(r.x * -0.4, fz - r.z) }); }
+  else if (k === 'oob') { const sd = (o.x || 0) >= 0 ? 1 : -1, r = near(REFS.slice(1, 4), o.x || sd * 31, o.z === undefined ? bz : o.z); give(r, { face: sd * Math.PI / 2 }); }
+  else if (k === 'flag') { const tx = o.x === undefined ? 0 : o.x, tz = o.z === undefined ? bz : o.z, r = near(REFS, tx, tz); give(r, { face: Math.atan2(tx - r.x, tz - r.z), tx, tz }); }
+}
+function refHook(t, px, pz) { if (t === 'INCOMPLETE' || t === 'BROKEN UP!' || t === 'THROWN AWAY') refSignal('inc'); else if (t === 'OUT OF BOUNDS') refSignal('oob', { x: px, z: pz }); }
+function refToast(t) { if (t === 'FIRST DOWN!') refSignal('first', { fdz: fdZ }); else if (t === 'CPU FIRST DOWN') refSignal('first', { fdz: cFd }); else if (/^NO GOOD|^FIELD GOAL MISSED|^FIELD GOAL BLOCKED/.test(t)) refSignal('fgno'); }
+function refPose(r, spd) {   // arm angles [rx, ry, rz] for the right and left wing, blended from the jogging swing into whatever signal is running
+  const sw = Math.sin(r.ph) * clamp(spd / 9, 0, 1) * 0.7, rest = [[sw, 0, 0.1], [-sw, 0, -0.1]], sg = r.sig; if (!sg || sg.t < 0) return rest;
+  const t = sg.t, k = sg.k, ease = u => u * u * (3 - 2 * u), out = ease(clamp((sg.dur - t) / 0.35, 0, 1)), inn = ease(clamp(t / 0.3, 0, 1)); let w = inn * out, R, L, PI = Math.PI;
+  if (k === 'td' || k === 'fgok') { const b = Math.sin(t * 9) * 0.1; R = [-PI, 0, 0.3 + b]; L = [-PI, 0, -0.3 - b]; }   // both wings straight up
+  else if (k === 'fgno') { const s = 0.1 + 0.6 * Math.sin(t * 11); R = [-PI, 0, s]; L = [-PI, 0, -s]; }   // overhead, sweeping across each other
+  else if (k === 'inc') { const s = 0.35 + 0.8 * Math.sin(t * 13); R = [-1.5, s, 0]; L = [-1.5, -s, 0]; }   // out in front, sweeping side to side
+  else if (k === 'first' || k === 'oob') { R = [-1.45 + Math.sin(t * 6) * 0.03, 0, -0.04]; L = [0, 0, -0.15]; }   // one wing straight out, pointing
+  else if (k === 'flag') { w = out; let rx; if (t < 0.35) rx = lerp(0, 2.7, ease(t / 0.35)); else if (t < 0.6) rx = lerp(2.7, 4.75, (t - 0.35) / 0.25); else rx = 4.75 - 2 * PI; R = [rx, 0, 0]; L = [0, 0, -0.15]; }   // wind up behind the head, whip forward
+  else return rest;
+  return [0, 1].map(i => { const a = i ? L : R, b = rest[i]; return [lerp(b[0], a[0], w), lerp(b[1], a[1], w), lerp(b[2], a[2], w)]; });
+}
+function refStep(rdt) {
+  const hide = play === 'replay' || play === 'over';
+  if (REF.sc === null) { REF.sc = score; REF.cs = cpuScore; }
+  const ds = score - REF.sc, dc = cpuScore - REF.cs; REF.sc = score; REF.cs = cpuScore;
+  for (const r of REFS) r.g.visible = !hide; for (const f of REFLAGS) f.m.visible = !hide;
+  if (hide) { for (const r of REFS) r.sig = null; return; }
+  const dd = ds > 0 ? ds : dc > 0 ? dc : 0; if (dd >= 6) refSignal('td'); else if (dd > 0) refSignal('fgok');
+  ball.getWorldPosition(_rfb); const t = last / 1000, att = play === 'def' ? 1 : -1, bz = clamp(_rfb.z, -100, 100);
+  if (REF.az === null) REF.az = bz; REF.az += (bz - REF.az) * (1 - Math.exp(-rdt * 2.5)); const az = REF.az;
+  const pm = play === 'kick' ? -1 : (play === 'st' && ST.mode === 'fg') ? 1 : 0, ZP = -POSTZ - 3;
+  REFS.forEach((r, i) => {
+    let tx, tz;
+    if (i === 0) { tx = 14; tz = az - att * 11.5; } else if (i === 1) { tx = -31; tz = az; } else if (i === 2) { tx = 31; tz = az + att * 0.5; }
+    else if (i === 3) { tx = -31; tz = az + att * 17; if (pm) { tx = -UPX; tz = pm * ZP; } } else { tx = 10; tz = az + att * 24; if (pm) { tx = UPX; tz = pm * ZP; } }
+    tz = clamp(tz, -104, 104);
+    const sg = r.sig; if (sg) { sg.t += rdt; if (sg.t >= sg.dur) r.sig = null; }
+    const hold = !!r.sig, dx = tx - r.x, dz = tz - r.z, dist = Math.hypot(dx, dz) || 1, sp = hold || dist < 0.4 ? 0 : Math.min(dist * 2.0, dist > 30 ? 26 : 15), k = 1 - Math.exp(-rdt * 8);
+    r.vx += (dx / dist * sp - r.vx) * k; r.vz += (dz / dist * sp - r.vz) * k; r.x += r.vx * rdt; r.z += r.vz * rdt;
+    const spd = Math.hypot(r.vx, r.vz); r.ph += rdt * (2 + spd * 0.55);
+    let want = r.sig && r.sig.face !== undefined && !(r.sig.k === 'fgok' && r.sig.wk) ? r.sig.face : spd > 6 ? Math.atan2(r.vx, r.vz) : Math.atan2(_rfb.x - r.x, _rfb.z - r.z);
+    let dy = want - r.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); r.yaw += dy * (1 - Math.exp(-rdt * 7));
+    r.g.position.set(r.x, 0, r.z); r.g.rotation.y = r.yaw;
+    const run = clamp(spd / 10, 0, 1); r.legs[0].rotation.x = Math.sin(r.ph) * 0.9 * run; r.legs[1].rotation.x = -Math.sin(r.ph) * 0.9 * run;
+    r.tb.position.y = Math.abs(Math.sin(r.ph)) * 0.1 * run + Math.sin(t * 1.5 + i) * 0.015; r.tb.rotation.x = run * 0.12;
+    const pz = refPose(r, spd); r.arms.forEach((A, j) => A.rotation.set(pz[j][0], pz[j][1], pz[j][2]));
+    if (sg && sg.k === 'flag' && !sg.thrown && sg.t >= 0.5) {   // the flag leaves the hand
+      sg.thrown = true; const m = new THREE.Group(); bx(0.9, 0.05, 0.9, 0, 0, 0, '#ffe14a', m); bx(0.28, 0.28, 0.28, 0.5, 0, 0.5, '#ff8a1f', m); m.scale.setScalar(1.5);
+      r.arms[0].userData.hand.getWorldPosition(m.position); scene.add(m); SCENERY.add(m); REFLAGS.push({ m, t: 0, from: m.position.clone(), tx: sg.tx, tz: sg.tz, yaw: Math.random() * 6, life: 0 });
+    }
+  });
+  for (let i = REFLAGS.length - 1; i >= 0; i--) {
+    const f = REFLAGS[i], T = 0.9; f.t += rdt;
+    if (f.t < T) { const u = f.t / T; f.m.position.set(lerp(f.from.x, f.tx, u), lerp(f.from.y, 0.15, u) + Math.sin(u * Math.PI) * 5, lerp(f.from.z, f.tz, u)); f.m.rotation.set(f.t * 9, f.t * 7, f.t * 5); }
+    else { f.m.position.set(f.tx, 0.12, f.tz); f.m.rotation.set(0, f.yaw, 0); if (f.t - T > 3.2) { f.m.scale.setScalar(Math.max(0.001, 1.5 * (1 - (f.t - T - 3.2) / 0.4))); if (f.t - T > 3.6) { scene.remove(f.m); SCENERY.delete(f.m); REFLAGS.splice(i, 1); } } }
+  }
+}
+
 /* ================= INSTANT REPLAY: records every duck + the ball, then plays big plays back with cinematic cameras ================= */
 const REC = { fr: [], acc: 0, list: null, nScene: -1, pend: null, busy: false, cont: null, skip: false, saved: [] };
 const _rq1 = new THREE.Quaternion(), _rq2 = new THREE.Quaternion(), _rv = new THREE.Vector3(), _rv2 = new THREE.Vector3(), _rs = new THREE.Vector3();
@@ -4363,7 +4396,7 @@ function replayStep(rdt) {
         restT += dt; const k = Math.exp(-dt * 4.5);
         vel.x *= k; vel.z *= k; ball.position.x += vel.x * dt; ball.position.z += vel.z * dt;
         ball.quaternion.slerp(restQ, 1 - Math.exp(-dt * 9)); ball.position.y = support();
-        if (restT > 0.55) { landed = true; flyT = 0; }
+        if (restT > 0.55) { landed = true; flyT = 0; refSignal('inc'); }
       }
       ball.position.x = Math.max(-PW / 2 - 0.5, Math.min(PW / 2 + 0.5, ball.position.x)); ball.position.z = Math.max(-PH / 2 - 0.5, Math.min(PH / 2 + 0.5, ball.position.z));
     } else if (flyT > 1.1 && !PAIRS.some(p => p.WS.st === 'dive')) resetPlay();   // wait for the diving WR to get back up
@@ -4380,12 +4413,12 @@ function replayStep(rdt) {
   if (prev) predict(true);
   const framing = prev || play === 'fly';
   trajG.visible = prev || (play === 'fly' && !bounced); targetG.visible = framing;
+  if (trajG.visible) for (let i = 0; i < ND; i++) { const v = play !== 'fly' || arcT[i] > flyT; dots[i].visible = v; if (!(i & 1)) gms[i >> 1].visible = v; }   // dots vanish as the ball passes them
   if (framing) {
-    const tt = last / 1000, flying = play === 'fly';
-    targetG.position.set(LAND.x, 0.08, LAND.z); { const ks = clamp(camera.position.distanceTo(targetG.position) / 72, 0.85, 2.2); targetG.scale.set(ks, ks, ks); }
-    if (trajG.visible) updateDots(tt, flying);
-    updateTarget(tt, flying);
-    drawTag(bl > 0.5 ? 'BULLET' : 'LOB', Math.round((LZ - LAND.z) / YU), bl > 0.5 ? '#ff9a1f' : '#ffe14a');
+    const tt = last / 1000;
+    pcCol.setHSL(0.34 * (1 - sP), 0.95, 0.55); for (const m of pcMats) m.color.copy(pcCol);   // green = soft, red = hard
+    targetG.position.set(LAND.x, 0.08, LAND.z); brk.scale.setScalar(1 + 0.07 * Math.sin(tt * 7));
+    const r = (tt * 1.1) % 1; rip.scale.setScalar(0.3 + r * 1.1); rip.material.opacity = 0.7 * (1 - r);
   }
   bShadow.visible = play === 'fly';
   if (play === 'fly') { bShadow.position.x = ball.position.x; bShadow.position.z = ball.position.z; bShadow.scale.setScalar(Math.max(0.5, 1.6 - Math.max(0, ball.position.y - 0.5) * 0.06)); }
