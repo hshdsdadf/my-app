@@ -306,13 +306,14 @@ stand(-(PW / 2 + 2), 0, PH + 10, Math.PI / 2); stand(PW / 2 + 2, 0, PH + 10, -Ma
   }
 }
 // ---- jumbotron at the far end ----
+let JUMBO = null;
 const jCv = document.createElement('canvas'); jCv.width = 256; jCv.height = 112; const jX = jCv.getContext('2d'); const jTex = nearest(new THREE.CanvasTexture(jCv));
 {
   const frame = new THREE.Mesh(new THREE.BoxGeometry(36, 17, 1.6), new THREE.MeshBasicMaterial({ color: '#0a0f22' })), scr = new THREE.Mesh(new THREE.PlaneGeometry(34, 14.875), new THREE.MeshBasicMaterial({ map: jTex, fog: false }));
   const g = new THREE.Group(); g.position.set(0, 46, -(PH / 2 + 44)); frame.position.z = -0.9; scr.position.z = 0.05; g.add(frame, scr);
   const trim = new THREE.Mesh(new THREE.BoxGeometry(37, 0.6, 1.8), new THREE.MeshBasicMaterial({ color: '#ffd23f' })); trim.position.set(0, 8.8, -0.9); g.add(trim);
   for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(1.4, 34, 1.4), new THREE.MeshBasicMaterial({ color: '#141b36' })); leg.position.set(sx * 14, -25, -1); g.add(leg); }
-  scene.add(g);
+  scene.add(g); JUMBO = { g, scr, frame };
 }
 function jDraw() {
   const q = jX, W2 = 256, H2 = 112; const g = q.createLinearGradient(0, 0, 0, H2); g.addColorStop(0, '#0f2a66'); g.addColorStop(1, '#07122e'); q.fillStyle = g; q.fillRect(0, 0, W2, H2);
@@ -580,11 +581,12 @@ let tossOn = false, tossT = 0; const tossFrom = new THREE.Vector3();   // Quack 
 const _hv = new THREE.Vector3(), TUCK = new THREE.Vector3(-0.95, 1.3, 0.55), p0 = new THREE.Vector3(), tmp = new THREE.Vector3(), CATCH = new THREE.Vector3(0, 1.1, 1.45), THROWP = new THREE.Vector3(-1.4, 2.95, 0.15), CARRY = new THREE.Vector3(-1.0, 1.35, 0.4);   // CARRY: ball tucked against the right arm
 ball.rotation.order = 'YXZ';
 function hike() {
-  if (play !== 'pre' || pickerOpen) return;
+  if (play !== 'pre' || pickerOpen) return; statCaught = false; statSkip = false;
   downPending = true; mate.updateMatrixWorld(true); ball.getWorldPosition(p0); scene.add(ball); play = 'snap'; snapT = 0; runT = 0; tossOn = false; startRush(); PAIRS.forEach(p => p.WS.st = 'route'); if (curPlay && curPlay.runPlay) setActive(4); qbCarry = false; duck.visible = true; if (curPlay && curPlay.dive) tossOn = true;   // Mallard Dive: the QB keeps the ball down low (no throwing pose) for the fake
 }
 function resetPlay(kick, def) {
   kickClear();
+  if (gameOverCheck()) return;
   sbAdvance();
   if (typeof CP !== 'undefined' && CP.qb) { for (const a of [CP.qb, CP.rbA, ...CP.wrs, ...CP.dbs, CP.lb, ...CP.ols.flatMap(o => [o.a, o.d])]) { a.g.rotation.x = 0; a.g.position.y = 0; a.down = false; a.dn = 0; } cRB.visible = false; dv.on = false; if (play !== 'def' || !def) cpuLive = false; }
   if (ST.afterPAT && !kick && !def) { ST.afterPAT = false; stStart('ko', 'kick'); return; }   // after the extra point: I kick off
@@ -594,6 +596,7 @@ function resetPlay(kick, def) {
     if (fdZ === null) fdZ = LZ - TEN;
     if (freshDowns) { freshDowns = false; down = 1; fdZ = Math.max(GOALZ, nz - TEN); }
     else if (downPending) {
+      if (!statSkip) { const gy = (LZ - nz) / YU; if ((curPlay && curPlay.runPlay) || (!statCaught && gy > 0)) STAT.my.rush += gy; else STAT.my.pass += gy; } statSkip = false;
       if (nz <= fdZ + 0.05) { down = 1; fdZ = Math.max(GOALZ, nz - TEN); sbToast('FIRST DOWN!'); } else { down++; const ls = Math.round((Math.min(nz, -GOALZ - 2 * YD * U) - LZ) / (YD * U)); if (ls >= 1) sbToast('LOSS OF ' + ls + (ls === 1 ? ' YARD' : ' YARDS')); }
     }
     downPending = false;
@@ -710,7 +713,7 @@ function endDrag(e) {
 }
 cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
 addEventListener('keyup', e => { if (e.key.toLowerCase() === 't') keys.t = false; });
-addEventListener('keydown', e => { if (play === 'st') { if (e.key === ' ') stDive(Math.sin(ST.me.f), Math.cos(ST.me.f)); return; } if (play === 'def') { if (e.key === ' ') pDive(Math.sin(face), Math.cos(face)); return; } if (play === 'kick') { if ((e.key === ' ' || e.key === 'Enter') && (K.ph === 'ready' || (K.ph === 'result' && K.rt > 1.2))) resetPlay(); return; } if (e.key.toLowerCase() === 't') keys.t = true; if (e.key === ' ') hike(); else if (e.key.toLowerCase() === 'r') resetPlay(); else if (e.key.toLowerCase() === 'b') togglePass(); });
+addEventListener('keydown', e => { if (play === 'over') return; if (play === 'st') { if (e.key === ' ') stDive(Math.sin(ST.me.f), Math.cos(ST.me.f)); return; } if (play === 'def') { if (e.key === ' ') pDive(Math.sin(face), Math.cos(face)); return; } if (play === 'kick') { if ((e.key === ' ' || e.key === 'Enter') && (K.ph === 'ready' || (K.ph === 'result' && K.rt > 1.2))) resetPlay(); return; } if (e.key.toLowerCase() === 't') keys.t = true; if (e.key === ' ') hike(); else if (e.key.toLowerCase() === 'r') resetPlay(); else if (e.key.toLowerCase() === 'b') togglePass(); });
 /* ---------- OL vs DL: physics pass-block battle ---------- */
 const lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const mkRig = g => { const b = g.children[0]; return { g, b, head: b.children[b.children.length - 1], legs: [g.children[1], g.children[2]], fa: g.children[4], pa: g.children[5], gP: g.children[6], gF: g.children[7] }; };
@@ -740,6 +743,7 @@ function retStep(D, dt) {   // the interception return, for whoever picked it of
   D.jcd = Math.max(0, D.jcd - dt); let dvx = 0, dvz = 0;
   if (D.td) { D.dn += dt; if (D.dn > 2.4) { toDefense(D.z); return null; } }   // pick six: he trots it in and celebrates a moment
   else {
+    if (Math.abs(D.x) > SIDE && D.t > 0.25) { D.st = 'down'; D.dn = 0; D.th = 0; D.jk = 0; D.spin = 0; D.vx = D.vz = 0; shk = Math.max(shk, 0.4); popText('OUT OF BOUNDS', '#ffa23a', D.x, D.z); SFX.thud(); return [0, 0]; }   // ran it out of bounds: the play is dead right there
     const thr = retThreats(); let ax = 0, az = 1, near = null, nd = 1e9;
     for (const q of thr) {
       q.o.tkcd = Math.max(0, (q.o.tkcd || 0) - dt);
@@ -816,7 +820,7 @@ function intMen(dt) {   // linemen after a pick: my OL chase him down, his DL bl
   }
 }
 function startPick(D, body) {   // a linebacker or safety makes the interception
-  D.st = 'int'; D.hd = 0; D.jk = 0; D.jcd = 0.5; D.spin = 0; D.td = false; D.dn = 0; D.th = 0; D.t = 0; retDB = D; live = false; intNew = true; men.forEach(m => { m.pr = 0.3 + Math.random() * 0.5; });
+  STAT.my.int++; D.st = 'int'; D.hd = 0; D.jk = 0; D.jcd = 0.5; D.spin = 0; D.td = false; D.dn = 0; D.th = 0; D.t = 0; retDB = D; live = false; intNew = true; men.forEach(m => { m.pr = 0.3 + Math.random() * 0.5; });
   PAIRS.forEach(p => { p.WS.pr = 0.15 + Math.random() * 0.35; p.WS.tkcd = 0; }); play = 'int'; aiming = false; queued = false; shk = Math.max(shk, 0.5);
   body.add(ball); ball.position.set(-0.95, 1.3, 0.55); ball.scale.setScalar(1); ball.rotation.set(0.15, 0, -0.2);
   popText('INTERCEPTED!', '#ff5a4a', D.x, D.z);
@@ -976,6 +980,7 @@ let score = 0;
    // receivers line up 1.5 units (~2 ft) off the line (was on it)
 const GOALZ = (GT - H / 2) * U;   // goal line of the end zone he's running at (-z)
 function awardTD(w) {
+  STAT.my.td++; if (play !== 'st') { const gy = (LZ - GOALZ) / YU; if ((curPlay && curPlay.runPlay) || !statCaught) STAT.my.rush += gy; else STAT.my.pass += gy; statSkip = true; }
   nextLZ = LZ0;   // touchdown: back to the original spot
   freshDowns = true;
 
@@ -1039,7 +1044,7 @@ function startDive(tx, tz, dD, td) {   // can't get there on his feet: leave the
 }
 function wrCatch() {   // ball hits the hands: tuck it and take off
   wrBody.add(ball); ball.position.set(-0.95, 1.3, 0.55); ball.scale.setScalar(1); ball.rotation.set(0.15, 0, -0.2);   // tucked against his ribs, riding with the body
-  play = 'run'; setActive(idx); WS.st = 'run'; WS.swipe = 0; WS.lx = null; WS.acc = 0; aiming = false; queued = false; popText('CAUGHT!', '#6dff7a', WS.x, WS.z);
+  statCaught = true; play = 'run'; setActive(idx); WS.st = 'run'; WS.swipe = 0; WS.lx = null; WS.acc = 0; aiming = false; queued = false; popText('CAUGHT!', '#6dff7a', WS.x, WS.z);
 }
 /* ---------- truck: hold the screen while running and the carrier lowers his shoulder. Each defender who gets a hand on him rolls once: bigger carrier / smaller defender / head-on hit / speed / fewer defenders around = he's run over */
 function truckTry(W, d, md, mc) {   // true = the tackle doesn't happen (he ran the defender over)
@@ -1299,6 +1304,9 @@ function resetDB() {
   Object.assign(DB, { st: 'idle', x: DBX0, z: (LZ - 7.5), vx: 0, vz: 0, f: 0, k: 0, ph: 0, run: false, flip: 0, clk: 0, look: 0, reach: 0, lunge: 0, recov: 0, thrown: false, rolled: false, knocked: false, t: 0, ballT: 0, rtx: Math.random() * 0.07, tw: null, tkl: false, th: 0, blkT: 0, jk: 0, jcd: 0, jdir: 1, jtype: 'cut', spin: 0, dn: 0, hd: 0, td: false, trk: 0 });
   DB.sh = Math.random() < 0.25 ? -(0.6 + Math.random() * 0.6) : 0.6 + Math.random();   // leverage: usually inside, sometimes outside
   DB.cu = 0.7 + Math.random() * 0.6;                                                    // cushion: tight press to soft zone
+  DB.burn = Math.random() < 0.34;   // some snaps a DB is a step slow or gets his hips turned around: that's where the big plays come from
+  DB.rtx = DB.burn ? 0.35 + Math.random() * 0.4 : 0.02 + Math.random() * 0.16; DB.spf = DB.burn ? 0.78 + Math.random() * 0.09 : 0.93 + Math.random() * 0.07; DB.flipT = DB.burn ? 0.48 + Math.random() * 0.22 : 0.3;
+  if (DB.burn && Math.random() < 0.5) DB.cu *= 1.7;   // ...or he's playing way off and gives up the underneath stuff
   DB.x = DBX0 + (Math.random() - 0.5) * 1.4; DB.z = (LZ - 7.5) - Math.random() * 2.5;         // a different alignment every snap
   DB.hist.length = 0; db.position.set(DB.x, 0, DB.z); db.rotation.set(0, 0, 0); dbStance();
 }
@@ -1311,12 +1319,12 @@ function dbPlayBall() {   // called while the ball is in the air near the receiv
   if (dd > dw + 0.2 && dd > 1.9) return false;
   DB.rolled = true;
   const first = dd < dw - 0.4;   // got to the spot ahead of the receiver
-  if (first && DB.rInt < 0.55) {   // picked off
-    DB.st = 'int'; DB.t = 0; DB.hd = 0; DB.jk = 0; DB.jcd = 0.5; DB.spin = 0; DB.td = false; retDB = DB; live = false; intNew = true; men.forEach(m => { m.pr = 0.3 + Math.random() * 0.5; }); PAIRS.forEach(p => { p.WS.pr = 0.15 + Math.random() * 0.35; p.WS.tkcd = 0; }); play = 'int'; setActive(idx); aiming = false; queued = false; shk = Math.max(shk, 0.5);
+  if (first && DB.rInt < 0.42) {   // picked off
+    STAT.my.int++; DB.st = 'int'; DB.t = 0; DB.hd = 0; DB.jk = 0; DB.jcd = 0.5; DB.spin = 0; DB.td = false; retDB = DB; live = false; intNew = true; men.forEach(m => { m.pr = 0.3 + Math.random() * 0.5; }); PAIRS.forEach(p => { p.WS.pr = 0.15 + Math.random() * 0.35; p.WS.tkcd = 0; }); play = 'int'; setActive(idx); aiming = false; queued = false; shk = Math.max(shk, 0.5);
     dbBody.add(ball); ball.position.set(-0.95, 1.3, 0.55); ball.scale.setScalar(1); ball.rotation.set(0.15, 0, -0.2);
     popText('INTERCEPTED!', '#ff5a4a', DB.x, DB.z); return true;
   }
-  if (DB.rSwat < (first ? 0.95 : 0.65)) {   // knocks it away
+  if (DB.rSwat < (first ? 0.78 : 0.42)) {   // knocks it away
     DB.knocked = true; const sd = Math.random() < 0.5 ? -1 : 1;
     vel.set(vel.x * 0.25 + sd * 8, Math.max(vel.y, 5), vel.z * 0.25 + 4);
     popText('BROKEN UP!', '#ffa23a', DB.x, DB.z); return true;
@@ -1360,7 +1368,7 @@ function dbStep(dt) {
   DB.clk += dt; DB.blkT = Math.max(0, DB.blkT - dt);
   const cw = PAIRS[act].WS, carrying = play === 'run' && cw.st === 'run', TW = play === 'run' ? cw : WS;   // cw: whoever has the ball; every DB reads the carrier once he has it
   if (DB.tw !== TW) { DB.tw = TW; DB.hist.length = 0; }
-  DB.hist.push({ t: DB.clk, x: TW.x, z: TW.z }); while (DB.hist.length > 2 && DB.hist[1].t < DB.clk - 0.6) DB.hist.shift();
+  DB.hist.push({ t: DB.clk, x: TW.x, z: TW.z }); while (DB.hist.length > 2 && DB.hist[1].t < DB.clk - 1.1) DB.hist.shift();
   const seen = tt => { let h = DB.hist[0]; for (const e of DB.hist) { if (e.t <= tt) h = e; else break; } return h; };
   const RT = 0.12 + DB.rtx * 0.6, o = seen(DB.clk - RT), o2 = seen(DB.clk - RT - 0.12), od = Math.max(0.05, o.t - o2.t);
   const ox = o.x, oz = o.z, ovx = (o.x - o2.x) / od, ovz = (o.z - o2.z) / od;   // what he can see: where the WR was a moment ago, and which way he was going
@@ -1387,8 +1395,8 @@ function dbStep(dt) {
     const wrV = -ovz;   // how fast he's going downfield, as far as the DB can tell
     const shade = (ox > 0 ? -1.0 : 1.0) * DB.sh, depth = (wrV > 6 ? 2.4 : wrV > 2.5 ? 3.0 : 2.0) * DB.cu;   // running vertical: stay over the top; he stops: close the cushion
     tx = ox + ovx * 0.3 + shade; tz = oz + ovz * 0.3 - depth; go = true;
-    if (!DB.run && wrV > 6.2 && oz - DB.z < 5.0) { DB.run = true; DB.flip = 0.3; }   // receiver is getting on top of him: open the hips and run
-    else if (DB.run && wrV < 2.2 && DB.flip <= 0 && !aware) { DB.run = false; DB.flip = 0.3; }   // he stopped or broke off: plant and break back down
+    if (!DB.run && wrV > 6.2 && oz - DB.z < 5.0) { DB.run = true; DB.flip = DB.flipT; }   // receiver is getting on top of him: open the hips and run
+    else if (DB.run && wrV < 2.2 && DB.flip <= 0 && !aware) { DB.run = false; DB.flip = DB.flipT; }   // he stopped or broke off: plant and break back down
     if (aware) {   // the ball is in the air
       if (DB.z <= WS.z + 0.4) {   // in front of the receiver: go get the ball
         const by = ball.position.y, t = Math.max(0.05, (vel.y + Math.sqrt(Math.max(0, vel.y * vel.y + 60 * (by - 2.3)))) / 30);
@@ -1399,9 +1407,9 @@ function dbStep(dt) {
   }
   if (go) {
     const ex = tx - DB.x, ez = tz - DB.z, d = Math.hypot(ex, ez) || 1, ux = ex / d, uz = ez / d, fz = DB.run ? -1 : 1;
-    const along = uz * fz, sc = DB.run ? 12.2 : 9.6;
+    const along = uz * fz, sc = (DB.run ? 12.2 : 9.6) * DB.spf;
     cap = Math.min(cap, lerp(8.2, along > 0 ? sc : 6.8, Math.abs(along)) * (aware ? 1.02 : 1)); if (DB.st === 'int') cap = 6;
-    if (DB.flip > 0) { cap *= 0.55; DB.flip -= dt; }
+    if (DB.flip > 0) { cap *= DB.burn ? 0.42 : 0.55; DB.flip -= dt; }
     if (DB.blkT > 0) cap = Math.min(cap, 4.5);   // a receiver is blocking him
     const sp = Math.min(cap, d * 5); dvx = ux * sp; dvz = uz * sp;
   }
@@ -2741,6 +2749,7 @@ function dress(g, n) {
   dress(rb, nx()); dress(rbR, nx()); }
 
 /* ---------- scoreboard: score, quarter, game clock, down & distance ---------- */
+const STAT = { my: { pass: 0, rush: 0, int: 0, td: 0 }, cpu: { pass: 0, rush: 0, int: 0, td: 0 } }; let statCaught = false, statSkip = false;
 let cpuScore = 0, quarter = 1, gClock = 300, qOver = false, gFinal = false;
 const SB_RATE = 5;   // game seconds per real second while the ball is live
 const sbEl = document.createElement('div'); sbEl.id = 'sb';
@@ -2765,7 +2774,7 @@ function sbStep(rdt) {
   sbEl.classList.toggle('hide', play === 'kick');
   let d, col = '#6dff7a';
   if (play === 'kick') { d = 'EXTRA POINT'; col = '#ffe14a'; }
-  else if (play === 'st') { d = ST.mode === 'ko' ? 'KICKOFF' : 'PUNT'; col = '#ffe14a'; }
+  else if (play === 'st') { d = ST.mode === 'fg' ? 'FIELD GOAL' : ST.mode === 'ko' ? 'KICKOFF' : 'PUNT'; col = '#ffe14a'; }
   else if (play === 'def') { const tg = Math.max(1, Math.round((cFd - CP.ZO) / (YD * U))); d = 'CPU ' + ['1ST', '2ND', '3RD', '4TH'][Math.min(3, cDown - 1)] + ' &amp; ' + (cFd >= -GOALZ - 0.1 ? 'GOAL' : tg); col = '#ff6a5a'; }
   else {
     const ord = ['1ST', '2ND', '3RD', '4TH'][down - 1], fz = fdZ !== null ? fdZ : LZ - 10 * YD * U;
@@ -2775,6 +2784,26 @@ function sbStep(rdt) {
   if (sbC.d !== d) { const e = document.getElementById('sbD'); e.innerHTML = d; sbC.d = d; } if (sbC.dc !== col) { document.getElementById('sbD').style.color = col; sbC.dc = col; }
 }
 
+/* ---------- extra pass plays only the CPU runs (the picker keeps your three): the routes are drawn in the same "offense frame" as the others (forward = -z) ---------- */
+const CPU_PASS = [
+  { id: 'streaks', name: 'STREAKS', routes(st) { const yd = RYD; return st.map((q, i) => ({ pts: [[q[0], q[1] - 2.2], [q[0], q[1] - 30 * yd]], ci: i })); } },
+  { id: 'crossers', name: 'CROSSERS', routes(st) { const yd = RYD, [a, b, c, d] = st; return [
+    { pts: [[a[0], a[1] - 2.2], [a[0], a[1] - 7 * yd], [a[0] - 30, a[1] - 10 * yd]], ci: 0 },
+    { pts: [[b[0], b[1] - 2.2], [b[0], b[1] - 28 * yd]], ci: 1 },
+    { pts: [[c[0], c[1] - 2.2], [c[0], c[1] - 14 * yd], [c[0] - 24, c[1] - 17 * yd]], ci: 2 },
+    { pts: [[d[0], d[1] - 2.2], [d[0], d[1] - 11 * yd], [d[0] + 30, d[1] - 14 * yd]], ci: 3 }]; } },
+  { id: 'curls', name: 'CURLS', routes(st) { const yd = RYD; return st.map((q, i) => ({ pts: [[q[0], q[1] - 2.2], [q[0], q[1] - (11 + i % 2 * 3) * yd], [q[0] + (i & 1 ? -2.4 : 2.4), q[1] - (9 + i % 2 * 3) * yd]], ci: i, stop: true })); } },
+  { id: 'posts', name: 'DEEP POSTS', routes(st) { const yd = RYD, [a, b, c, d] = st; return [
+    { pts: [[a[0], a[1] - 2.2], [a[0], a[1] - 3 * yd], [a[0] + 18, a[1] - 4 * yd]], ci: 0 },
+    { pts: [[b[0], b[1] - 2.2], [b[0], b[1] - 14 * yd], [b[0] * 0.15, b[1] - 30 * yd]], ci: 1 },
+    { pts: [[c[0], c[1] - 2.2], [c[0], c[1] - 14 * yd], [c[0] * 0.15, c[1] - 30 * yd]], ci: 2 },
+    { pts: [[d[0], d[1] - 2.2], [d[0], d[1] - 3 * yd], [d[0] - 18, d[1] - 4 * yd]], ci: 3 }]; } },
+  { id: 'flood', name: 'FLOOD', routes(st) { const yd = RYD, [a, b, c, d] = st; return [
+    { pts: [[a[0], a[1] - 2.2], [a[0], a[1] - 12 * yd], [a[0] + 12, a[1] - 12 * yd]], ci: 0 },
+    { pts: [[b[0], b[1] - 2.2], [b[0], b[1] - 6 * yd], [b[0] + 30, b[1] - 7 * yd]], ci: 1 },
+    { pts: [[c[0], c[1] - 2.2], [c[0], c[1] - 30 * yd]], ci: 2 },
+    { pts: [[d[0], d[1] - 2.2], [d[0] + 20, d[1] - 2.2 * yd]], ci: 3, stop: true }]; } }
+];
 /* ---------- CPU offense: the other team hikes on its own and runs the same plays you have; you defend them ---------- */
 const CP = { s: 'off', t: 0, wait: 3, fresh: true, ZO: 0, LD: 0, ph: '', kind: 'pass', car: null, recv: [], blue: [], ols: [], endT: 0, endK: '' };
 let cDown = 1, cFd = 0, cpuLive = false, cRB = null;
@@ -2814,7 +2843,8 @@ function pathPos(r, s) {
 function pathStep(r, dt) {
   const a = r.a; if (r.delay > 0) { r.delay -= dt; a.vx *= 0.8; a.vz *= 0.8; return; }
   const ox = a.x, oz = a.z; r.s += r.spd * dt * (a.stun > 0 ? 0.55 : 1); const [x, z] = pathPos(r, r.s);
-  a.x = clamp(x, -PW / 2 + 1.5, PW / 2 - 1.5); a.z = Math.min(clamp(z, -PH / 2 + 1.5, PH / 2 - 1.5), CP.maxZ || 1e9); a.vx = (a.x - ox) / dt; a.vz = (a.z - oz) / dt;
+  { const lim = CP.car === a ? PW / 2 - 1.5 : SIDE - 1.0; a.x = clamp(x, -lim, lim); }   // receivers stay in bounds (only a ball carrier is allowed to run out)
+  a.z = Math.min(clamp(z, -PH / 2 + 1.5, PH / 2 - 1.5), CP.maxZ || 1e9); a.vx = (a.x - ox) / dt; a.vz = (a.z - oz) / dt;
   if (Math.hypot(a.vx, a.vz) > 1.5) a.f += dAng(Math.atan2(a.vx, a.vz), a.f) * (1 - Math.exp(-dt * 10));
 }
 
@@ -2849,17 +2879,22 @@ function cpuPickKind() {   // smart-ish: down & distance decide how likely a run
 }
 function cpuHike() {
   if (cDown === 4) {   // fourth down: go for it when it's short, kick a field goal when in range, otherwise punt
-    const tgY = (cFd - CP.ZO) / (YD * U), toGoal = (-GOALZ - CP.ZO) / (YD * U);
-    if (tgY > 2.5 || (cFd >= -GOALZ - 0.1 && toGoal > 3 && toGoal <= 42)) {
+    const tgY = (cFd - CP.ZO) / (YD * U), toGoal = (-GOALZ - CP.ZO) / (YD * U), fgD = toGoal + 17, inRange = fgD <= 54;
+    const kickIt = inRange && (tgY > 2.5 || (toGoal > 6 && tgY > 1.2 && Math.random() < 0.6) || (cFd >= -GOALZ - 0.1 && toGoal > 3));   // in range: kick the field goal unless it's a real short-yardage / goal-line go-for-it
+    if (kickIt) { CP.s = 'off'; cpuLive = false; stStart('fg', 'ret', CP.ZO); return; }
+    if (tgY > 2.5) {
       CP.s = 'live'; CP.t = 0; CP.ph = 'dead'; CP.endT = 2.0; CP.paths = []; CP.recv = []; CP.car = null; CP.kind = 'pass'; cpuLive = false; CP.maxZ = 1e9;
-      if (toGoal <= 42) { const dist = toGoal + 17, good = Math.random() < clamp(1.05 - (dist - 25) * 0.016, 0.1, 0.97); CP.endK = 'fg'; CP.fgGood = good; CP.endZ = CP.ZO; popText(dist + ' YD FIELD GOAL ATTEMPT', '#ffe14a', 0, CP.ZO - 4); }
-      else { CP.endK = 'punt'; CP.endZ = CP.ZO + 38 * YD * U; popText('PUNT', '#ffe14a', 0, CP.ZO - 4); }
+      CP.endK = 'punt'; CP.endZ = CP.ZO + 38 * YD * U; popText('PUNT', '#ffe14a', 0, CP.ZO - 4);
       return;
     }
   }
   CP.s = 'live'; CP.t = 0; cpuLive = true; CP.kind = cpuPickKind(); CP.ph = 'snap'; CP.car = null; CP.fl = null; CP.thrown = false; CP.tossed = false; CP.thr = rnd2(2.4, 4.3); CP.need0 = rnd2(3.2, 4.8); CP.readI = 0; CP.readT = 0;
-  const pool = PLAYS.filter(p => CP.kind === 'run' ? p.runPlay : !p.runPlay), tgY = (cFd - CP.ZO) / (YD * U), wt = p => CP.kind === 'run' ? 1 : p.id === 'migration' ? (tgY <= 7 ? 3 : 1) : p.id === 'quack' ? (tgY > 8 ? 2 : 1) : p.id === 'blackwing' ? (tgY > 12 ? 2.2 : 0.7) : 1;
+  const pool = PLAYS.filter(p => CP.kind === 'run' ? p.runPlay : !p.runPlay).concat(CP.kind === 'run' ? [] : CPU_PASS), tgY = (cFd - CP.ZO) / (YD * U);
+  const WT = { short: { migration: 3, quack: 1.5, blackwing: 0.5, streaks: 0.5, posts: 0.5, curls: 3, crossers: 2.5, flood: 2 }, mid: { migration: 1.5, quack: 1.8, blackwing: 1.2, streaks: 1.2, posts: 1.6, curls: 1.5, crossers: 1.8, flood: 1.6 }, long: { migration: 0.7, quack: 1.5, blackwing: 2, streaks: 2.5, posts: 2.5, curls: 0.5, crossers: 1, flood: 1.3 } }[tgY <= 6 ? 'short' : tgY <= 12 ? 'mid' : 'long'];
+  CP.recentP = CP.recentP || [];
+  const wt = p => (CP.kind === 'run' ? 1 : WT[p.id] || 1) * (CP.recentP[0] === p.id ? 0.1 : CP.recentP[1] === p.id ? 0.45 : 1);   // different calls: situation tilts the odds, and the same play almost never comes up twice in a row
   { let tot = 0; for (const p of pool) tot += wt(p); let r = Math.random() * tot; CP.pl = pool[pool.length - 1]; for (const p of pool) { r -= wt(p); if (r <= 0) { CP.pl = p; break; } } }
+  CP.recentP.unshift(CP.pl.id); CP.recentP.length = Math.min(CP.recentP.length, 2); popText(CP.pl.name, '#ff9a8a', 0, CP.ZO - 6);
   const ZO = CP.ZO, MAXZ = -GOALZ + 7; CP.maxZ = MAXZ;
   let fOff = 0; const room = Math.max(5, MAXZ - ZO - 1);
   const cw0 = (p, f) => [clamp(-p[0], -SIDE + 1.6, SIDE - 1.6), ZO + (p[1] < 0 ? -p[1] * f : -p[1])];
@@ -2899,19 +2934,21 @@ function cpuTackle(c, by, sack) {
   popText(sack ? 'SACKED!' : 'TACKLED!', sack ? '#ff5a4a' : '#ffe14a', c.x, c.z); SFX.thud(); shk = Math.max(shk, sack ? 0.6 : 0.4); dust({ x: c.x, z: c.z }, 8, 4);
   if (by && by !== PB) { by.vx *= 0.2; by.vz *= 0.2; }
 }
+function cpuYd(z) { const y = (z - CP.ZO) / YU; if (CP.kind === 'run' || CP.car === CP.qb) STAT.cpu.rush += y; else STAT.cpu.pass += y; }
 function cpuTD(c) {
+  STAT.cpu.td++; cpuYd(-GOALZ);
   CP.ph = 'td'; CP.endT = 2.4; CP.endK = 'td'; c.vx = c.vz = 0; cpuScore += 7; popText('TOUCHDOWN!', '#ff5a4a', c.x, c.z); sbToast('CPU TOUCHDOWN!'); SFX.groan(); shk = Math.max(shk, 0.7);
 }
 function carryDir(c) {
   let dx = 0, dz = 1.7;
   for (const t of CP.blue) { const ex = c.x - t.x, ez = c.z - t.z, d = Math.hypot(ex, ez); if (d < 10 && t.z > c.z - 1.2 && !(t.isDL && !t.sh)) { const w = Math.pow(1 - d / 10, 1.4) * 2.6; dx += (Math.abs(ex) < 0.3 ? (c.x >= 0 ? 0.3 : -0.3) : ex) / (d || 1) * w; } }
-  dx += c.x > PW / 2 - 9 ? -1.4 : c.x < -PW / 2 + 9 ? 1.4 : 0; const m = Math.hypot(dx, dz) || 1; return [dx / m, dz / m];
+  dx += c.x > SIDE - 9 ? -1.7 : c.x < -SIDE + 9 ? 1.7 : 0; const m = Math.hypot(dx, dz) || 1; return [dx / m, dz / m];
 }
 function cpuOpen(r) { const a = r.a; let nd = 1e9; for (const u of CP.blue) if (!u.isDL) nd = Math.min(nd, Math.hypot(u.x - a.x, u.z - a.z)); return nd; }
 function cpuPickTarget(minNd) {
   let best = null, bs = -1e9;
   for (const r of CP.recv) {
-    const a = r.a, nd = cpuOpen(r), depth = a.z - CP.ZO; if (depth < 2 || a.z > CP.maxZ - 1.5 || Math.abs(a.x) > SIDE - 1) continue;
+    const a = r.a, nd = cpuOpen(r), depth = a.z - CP.ZO; if (depth < 2 || a.z > CP.maxZ - 1.5 || Math.abs(a.x) > SIDE - 3.2) continue;
     const need = cFd - CP.ZO, sc = Math.min(nd, 11) * 1.25 + (a.z >= cFd ? 2.6 : Math.min(depth / Math.max(need, 1), 1) * 1.5) + Math.min(depth, 28) * 0.03 - (a === CP.rbA ? 0.8 : 0) + rnd2(0, 0.8);
     if (sc > bs && (minNd === undefined || nd >= minNd)) { bs = sc; best = r; }
   }
@@ -2922,7 +2959,7 @@ function cpuThrow(press, away, pick) {
   if (!r) { const sx = q.x >= 0 ? 1 : -1, lx = sx * (PW / 2 - 1.2), lz = q.z + 6; CP.fl = { x0: q.x, z0: q.z, x1: lx, z1: lz, T: 0.7, u: 0, arc: 4, tgt: null }; CP.ph = 'air'; q.f = Math.atan2(lx - q.x, lz - q.z); return; }
   let T = 0.8, px = r.a.x, pz = r.a.z;
   for (let k = 0; k < 4; k++) { [px, pz] = pathPos(r, r.s + r.spd * Math.max(0, T - Math.max(0, r.delay))); pz = Math.min(pz, CP.maxZ - 1); T = clamp(Math.hypot(px - q.x, pz - q.z) / 34, 0.45, 2.3); }
-  const err = 0.35 + press * 0.8, lx = clamp(px + gsn() * err, -PW / 2 + 1.5, PW / 2 - 1.5), lz = pz + gsn() * err * 1.1, dist = Math.hypot(lx - q.x, lz - q.z);
+  const LIM = SIDE - 1.6; px = clamp(px, -LIM, LIM); const err = 0.3 + press * 0.7, lx = clamp(px + gsn() * err, -LIM, LIM), lz = pz + gsn() * err * 1.1, dist = Math.hypot(lx - q.x, lz - q.z);
   CP.fl = { x0: q.x, z0: q.z, x1: lx, z1: lz, T: clamp(dist / 34, 0.45, 2.3), u: 0, arc: 2.5 + dist * 0.17, tgt: r }; CP.ph = 'air'; q.f = Math.atan2(lx - q.x, lz - q.z); SFX.swing && SFX.swing();
 }
 function cpuScramble() { const q = CP.qb; CP.car = q; CP.runner = null; CP.ph = 'carry'; popText('SCRAMBLE!', '#ffe14a', q.x, q.z); }
@@ -2963,10 +3000,11 @@ function cpuLand() {
 }
 function cpuEnd() {
   const k = CP.endK, z = CP.endZ, TEN = 10 * YD * U; cpuLive = false;
-  if (k === 'int') { sbToast('INTERCEPTION!'); return cpuToOffense(z); }
+  if (k === 'int') { STAT.cpu.int++; sbToast('INTERCEPTION!'); return cpuToOffense(z); }
   if (k === 'td') { return stStart('ko', 'ret'); }
   if (k === 'fg') { if (CP.fgGood) { cpuScore += 3; sbToast('CPU FIELD GOAL GOOD'); return stStart('ko', 'ret'); } sbToast('FIELD GOAL MISSED'); return cpuToOffense(CP.ZO); }
   if (k === 'punt') { sbToast('CPU PUNTS'); return stStart('punt', 'ret'); }
+  cpuYd(z);
   if (z >= cFd - 0.05) { cDown = 1; cFd = Math.min(-GOALZ, z + TEN); sbToast('CPU FIRST DOWN'); } else { cDown++; const ls = Math.round((CP.ZO - z) / (YD * U)); if (ls >= 1) sbToast('CPU LOSS OF ' + ls + (ls === 1 ? ' YARD' : ' YARDS')); }
   if (cDown > 4) { sbToast('TURNOVER ON DOWNS'); return cpuToOffense(z); }
   toDefense(z + 2.5, true);
@@ -3004,8 +3042,8 @@ function cpuStep(dt) {
     if (rd && developed && cpuOpen(rd) >= need && t > 0.8) cpuThrow(press * 0.5, false, rd);
     else if (rd && t > CP.readT) { CP.readI++; CP.readT = t + rnd2(0.4, 0.75); }
     if (CP.ph === 'drop') {
-      if (press && dmn < 3.8) { const ok = cpuPickTarget(2.6); if (ok) cpuThrow(1); else if (Math.random() < 0.5 && q.z < CP.maxZ - 6) cpuScramble(); else cpuThrow(1, true); }
-      else if (t > CP.thr) { const ok = cpuPickTarget(2.8); if (ok) cpuThrow(press); else if (dmn < 10 && Math.random() < 0.5) cpuScramble(); else cpuThrow(press, true); }
+      if (press && dmn < 3.8) { const ok = cpuPickTarget(2.6) || cpuPickTarget(1.2); if (ok) cpuThrow(1); else if (Math.random() < 0.5 && q.z < CP.maxZ - 6) cpuScramble(); else cpuThrow(1, true); }
+      else if (t > CP.thr) { const ok = cpuPickTarget(2.8) || (t > CP.thr + 0.5 ? cpuPickTarget(1.2) : null); if (ok) cpuThrow(press); else if (dmn < 10 && Math.random() < 0.65 && q.z < CP.maxZ - 6) cpuScramble(); else cpuThrow(press, true); }
     }
   }
   if (ph === 'air') {
@@ -3029,7 +3067,7 @@ function cpuStep(dt) {
   if (!run && live && ph !== 'air') for (const r of CP.recv) {   // a receiver whose route is over finds a soft spot instead of freezing
     const a = r.a; if (!r.done || a === CP.car || a.down) continue;
     r.sT = (r.sT || 0) - dt; if (r.sT <= 0) { r.sT = 0.4; let bx = a.x, bz = a.z, bd = -1; for (let k = 0; k < 8; k++) { const an = k * Math.PI / 4, px = clamp(a.x + Math.sin(an) * 5, -SIDE + 2, SIDE - 2), pz = clamp(a.z + Math.cos(an) * 5, CP.ZO + 3, CP.maxZ - 2); let md = 1e9; for (const u of CP.blue) if (!u.isDL) md = Math.min(md, Math.hypot(u.x - px, u.z - pz)); if (md > bd) { bd = md; bx = px; bz = pz; } } r.sx = bx; r.sz = bz; }
-    steer(a, r.sx, r.sz, 7, dt, 6);
+    steer(a, clamp(r.sx, -SIDE + 2.5, SIDE - 2.5), r.sz, 7, dt, 6);
   }
   for (const bl of CP.bl) cpuBlock(bl, dt, live);
   // carrier free-lance
@@ -3135,6 +3173,7 @@ const stZc = z => clamp(z, GOALZ + 3, -GOALZ - 3);
 const stBV = new THREE.Vector3();
 const stTgt = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.3, 24), new THREE.MeshBasicMaterial({ color: '#ffe14a', transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
 stTgt.rotation.x = -Math.PI / 2; stTgt.position.y = 0.09; stTgt.visible = false; scene.add(stTgt);
+const stTee = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.3, 1.5), new THREE.MeshBasicMaterial({ color: '#ff8a1a' })); stTee.visible = false; scene.add(stTee);   // the little tee the kickoff ball stands on
 function stNeutral(g) {   // every clone back to the standing pose, whatever the original was doing when it was copied
   const b = g.children[0]; b.position.set(0, 0, 0); b.rotation.set(0, 0, 0);
   [g.children[1], g.children[2]].forEach((L, i) => { L.position.set((i ? 1 : -1) * 0.35, 0.6, 0); L.rotation.set(0, 0, 0); });
@@ -3157,9 +3196,10 @@ function stHideGame() {   // everything of the normal play (players, shadows, li
   for (const o of scene.children) { if (SCENERY.has(o) || ST.own.has(o) || o === stTgt) continue; if ((o.isGroup && o.children.length >= 3 && o.children[0].isGroup) || (o.isGroup && o.children.some(c => c.isMesh && c.geometry.type === 'CircleGeometry')) || (o.isMesh && o.geometry.type === 'CircleGeometry')) hid(o); }
   for (const o of [losLine, fdLine, rzStrip, routeG, ring, ring2, trajG, targetG, bShadow, cRB]) hid(o);
 }
-function stPlace(a, x, z, f) { a.x = x; a.z = z; a.f = f; a.vx = a.vz = 0; a.down = false; a.dn = 0; a.stun = 0; a.blkT = 0; a.carry = false; a.eng = null; a.spent = 0; a.cd = 0; a.lane = x; a.spd = 9.8 + Math.random() * 1.3; a.g.visible = true; a.sh.visible = true; a.g.rotation.x = 0; stNeutral(a.g); cpose(a, 0); a.sh.position.set(x, 0.04, z); }
+function stPlace(a, x, z, f) { a.x = x; a.z = z; a.f = f; a.vx = a.vz = 0; a.down = false; a.dn = 0; a.stun = 0; a.blkT = 0; a.carry = false; a.eng = null; a.spent = 0; a.cd = 0; a.lane = x; a.getUp = 0; a.jk = 0; a.tl = undefined; a.pl = 0; a.blocker = null; a.spd = 9.8 + Math.random() * 1.3; a.g.visible = true; a.sh.visible = true; a.g.rotation.x = 0; stNeutral(a.g); cpose(a, 0); a.sh.position.set(x, 0.04, z); }
 function stStart(mode, role, spot) {
-  stMake(); ST.on = true; ST.mode = mode; ST.role = role; ST.t = 0; ST.car = null; ST.caught = false; ST.struck = false; ST.endK = ''; ST.dv.on = false; ST.dv.cd = 0; ST.grounded = false; ST.touched = false; ST.dead = false; ST.deadT = 0; ST.kt = -1; ST.acc = 0; ST.pred = null; ST.camInit = false;
+  if (gameOverCheck()) return;
+  stMake(); ST.on = true; ST.mode = mode; ST.role = role; ST.t = 0; ST.car = null; ST.caught = false; ST.struck = false; ST.endK = ''; ST.dv.on = false; ST.dv.cd = 0; ST.grounded = false; ST.touched = false; ST.dead = false; ST.deadT = 0; ST.kt = -1; ST.acc = 0; ST.pred = null; ST.camInit = false; ST.walled = false; ST.looseT = 0; ST.loose = false; ST.chR = ST.chK = null; ST.chT = 0; ST.lock = false; ST.tdMine = false; ST.cz = 0; ST.flyT = 0; ball.rotation.order = 'XYZ'; stTee.visible = false;
   { const pk = document.getElementById('picker'); if (pk) pk.remove(); pickerOpen = false; for (const id of ['dSkip', 'kickBanner', 'kRes', 'tdb', 'rays', 'kWind', 'kSkip']) { const o = document.getElementById(id); if (o) o.remove(); } }
   stHideGame(); play = 'st'; cpuLive = false; CP.s = 'off'; dv.on = false; aiming = false;
   scene.add(ball); ball.visible = true; ball.scale.setScalar(1.5); ball.rotation.set(0, 0, 0);
@@ -3169,31 +3209,42 @@ function stStart(mode, role, spot) {
   ST.kk = KT[0]; ST.rt = RT[0]; ST.me = kick ? ST.kk : ST.rt;
   if (mode === 'ko') {
     const z0 = kick ? stMyYd(35) : stCpuYd(35); kS.set(0, 0, z0); ST.tz = z0;
-    stPlace(KT[0], 0, z0 - dir * 5.5, ST.fK);
+    { const fs = ST.fK + (dir < 0 ? -0.85 : 0.85), fx = Math.sin(fs), fz = Math.cos(fs), rx = -Math.cos(fs), rz = Math.sin(fs), bx = -fx * 1.3 - rx * 0.525, bz = z0 - fz * 1.3 - rz * 0.525;
+      stPlace(KT[0], bx - fx * 8, bz - fz * 8, fs); }   // he starts well back and off to the side, so there is a real run-up at the ball
     [-27, -21, -15, -9, -3, 3, 9, 15, 21, 27].forEach((x, i) => stPlace(KT[i + 1], x, z0 - dir * 0.4, ST.fK));
     stPlace(RT[0], 0, stZc(z0 + dir * 107), ST.fR);
     [[-20, 17], [-10, 17], [0, 17], [10, 17], [20, 17], [-14, 55], [0, 55], [14, 55], [-8, 85], [8, 85]].forEach(([x, d], i) => stPlace(RT[i + 1], x, z0 + dir * d, ST.fR));
-    ball.position.set(0, 0.95, z0); ball.rotation.set(-1.3, 0, 0);
+    ball.scale.setScalar(1.5); ball.position.set(0, 1.63, z0); ball.rotation.set(-Math.PI / 2, 0, 0); stTee.position.set(0, 0.15, z0); stTee.visible = true;   // standing straight up on the tee
   } else {
+    if (mode === 'fg') {
+      const LOS = spot, hz = LOS - 12.7; ST.los = LOS; ST.tz = hz; kS.set(0, 0, hz); ST.fgYd = Math.round((-POSTZ - hz) / YU);
+      { const fs = 0.85, fx = Math.sin(fs), fz = Math.cos(fs), rx = -Math.cos(fs), rz = Math.sin(fs), bx = -fx * 1.3 - rx * 0.525, bz = hz - fz * 1.3 - rz * 0.525; stPlace(KT[0], bx - fx * 8, bz - fz * 8, fs); }   // kicker: starts back and to the side
+      stPlace(KT[1], 1.7, hz + 0.7, ST.fK);   // the holder
+      [-14, -10.5, -7, -3.5, 0, 3.5, 7, 10.5, 14].forEach((x, i) => stPlace(KT[i + 2], x, LOS - 0.3, ST.fK));   // the line
+      [6, -26, -19, -13, -7, -3, 0, 12, 18, 24, 3.5].forEach((x, i) => stPlace(RT[i], x, LOS + 1.9, ST.fR));   // my rush: RT[0] is you
+      ball.scale.setScalar(1.5); ball.position.set(0, 0.6, LOS - 0.5); ball.rotation.set(-1.4, 0, 0);
+    } else {
     const LOS = kick ? LZ : CP.ZO, pz = LOS - dir * 13.5; kS.set(0, 0, pz); ST.los = LOS; ST.tz = pz;
     stPlace(KT[0], 0, pz, ST.fK);
     [-9, -6, -3, 0, 3, 6, 9].forEach((x, i) => stPlace(KT[i + 1], x, LOS - dir * 0.3, ST.fK)); stPlace(KT[8], -25, LOS - dir * 0.3, ST.fK); stPlace(KT[9], 25, LOS - dir * 0.3, ST.fK); stPlace(KT[10], 0, LOS - dir * 6.5, ST.fK);
     stPlace(RT[0], 0, clamp(LOS + dir * 70, GOALZ + 4, -GOALZ - 4), ST.fR);
     [-9, -6, -3, 0, 3, 6, 9].forEach((x, i) => stPlace(RT[i + 1], x, LOS + dir * 2.4, ST.fR)); stPlace(RT[8], -26, LOS + dir * 2.4, ST.fR); stPlace(RT[9], 26, LOS + dir * 2.4, ST.fR); stPlace(RT[10], 0, LOS + dir * 28, ST.fR);
-    ST.kk.b.add(ball); ball.position.set(0, 1.5, 0.95); ball.rotation.set(0.35, 0, 0); ball.scale.setScalar(1);
+    scene.add(ball); ball.scale.setScalar(1.35); ST.TK = 0.95; stHold(ST.kk);
+    }
   }
+  if (mode === 'fg') { ST.KT = ST.blue; ST.RT = ST.red; ST.rt = ST.red[1]; ST.dir = -1; ST.fgBlk = false; ST.fgPassed = false; }   // for a field goal my team is the one running at them
   ST.me.cd = 0; ST.moveOK = !kick; stick.style.display = ST.moveOK ? '' : 'none';
   kickInit(); { const k = ST.kk; K.p1 = Math.random() * 6.28; }
   if (kick) { K.wind *= mode === 'ko' ? 1.2 : 1.1; K.aw = K.wind * 1.7; kickHud(); const s = document.getElementById('kSkip'); if (s) s.remove(); ST.ph = 'aim'; K.ph = 'ready'; }
-  else { K.wind = (Math.random() - 0.5) * 7; K.aw = K.wind * 1.7; K.ph = 'idle'; for (const id of ['kWind', 'kSkip']) { const o = document.getElementById(id); if (o) o.remove(); } ST.ph = 'wait'; ST.wt = 2.4; }
+  else { K.wind = (Math.random() - 0.5) * 7; K.aw = K.wind * 1.7; K.ph = 'idle'; for (const id of ['kWind', 'kSkip']) { const o = document.getElementById(id); if (o) o.remove(); } ST.ph = 'wait'; ST.wt = mode === 'fg' ? 2.1 : 2.9; }
   kS.set(0, 0, ST.tz); K.kx = 0; ST.aw = K.aw * 0.2;   // long kicks hang in the air for 3+ seconds, so the wind is scaled down from the extra-point wind
   const bn = document.createElement('div'); bn.id = 'kickBanner';
-  bn.innerHTML = (mode === 'ko' ? (kick ? 'KICKOFF' : 'CPU KICKOFF') : (kick ? 'PUNT' : 'CPU PUNT')) + '<small>' + (kick ? 'DRAG BACK TO AIM · LET GO TO KICK · AIM DEEP' : 'GET UNDER IT · CATCH IT · RUN IT BACK') + '</small>';
+  bn.innerHTML = (mode === 'fg' ? 'CPU FIELD GOAL · ' + ST.fgYd + ' YD' : mode === 'ko' ? (kick ? 'KICKOFF' : 'CPU KICKOFF') : (kick ? 'PUNT' : 'CPU PUNT')) + '<small>' + (kick ? 'DRAG BACK TO AIM · LET GO TO KICK · AIM DEEP' : mode === 'fg' ? 'RUSH THE KICKER · SWIPE TO DIVE AND BLOCK IT' : 'GET UNDER IT · CATCH IT · RUN IT BACK') + '</small>';
   document.body.appendChild(bn); ST.bn = bn;
   ST.camInit = false;
 }
 function stExit() {
-  ST.on = false; for (const a of ST.blue.concat(ST.red)) { a.g.visible = false; a.sh.visible = false; a.g.rotation.x = 0; a.carry = false; }
+  ST.on = false; stTee.visible = false; ball.rotation.order = 'XYZ'; for (const a of ST.blue.concat(ST.red)) { a.g.visible = false; a.sh.visible = false; a.g.rotation.x = 0; a.carry = false; }
   scene.add(ball); ball.visible = true; ball.scale.setScalar(1); ball.rotation.set(0, 0, 0); stTgt.visible = false; bShadow.visible = false; ring.visible = false; ring2.visible = false;
   for (const o of ST.saved) o.visible = true; ST.saved = [];
   stick.style.display = ''; kArrow.visible = false; windFx(0, false); K.ph = 'idle';
@@ -3205,13 +3256,14 @@ function stLaunch() {   // I let go: the run-up starts
   if (ST.bn) { ST.bn.remove(); ST.bn = null; } stBegin();
 }
 function stCpuKick() {   // the CPU's kick: usually deep and decent, never perfect
+  if (ST.mode === 'fg') { ST.A = 0; ST.P = 0.85; if (ST.bn) { ST.bn.remove(); ST.bn = null; } stBegin(); return; }
   const ko = ST.mode === 'ko'; ST.P = ko ? 0.62 + Math.random() * 0.24 : 0.55 + Math.random() * 0.3; const ax = (Math.random() - 0.5) * 26;
   ST.A = Math.atan2(ax, 100); if (ST.bn) { ST.bn.remove(); ST.bn = null; } stBegin();
 }
 function stBegin() {
-  const ko = ST.mode === 'ko', A = ST.A, k = ST.kk; ST.ph = 'runup'; ST.kt = 0; ST.struck = false; ST.TK = ko ? 1.15 : 0.95; SFX.snap && SFX.snap();
+  const ko = ST.mode === 'ko', A = ST.A, k = ST.kk; ST.ph = 'runup'; ST.kt = 0; ST.struck = false; ST.TK = ST.mode === 'fg' ? 1.15 : ko ? 1.3 : 0.95; SFX.snap && SFX.snap();
   ST.kA = { x: k.x, z: k.z };
-  if (ko) { const fs = A + (ST.dir < 0 ? -0.85 : 0.85), fx = Math.sin(fs), fz = Math.cos(fs), rx = -Math.cos(fs), rz = Math.sin(fs); ST.kB = { x: kS.x - fx * 1.3 - rx * 0.525, z: kS.z - fz * 1.3 - rz * 0.525 }; }
+  if (ko || ST.mode === 'fg') { const fs = A + (ST.mode === 'fg' ? 0.85 : ST.dir < 0 ? -0.85 : 0.85), fx = Math.sin(fs), fz = Math.cos(fs), rx = -Math.cos(fs), rz = Math.sin(fs); ST.kB = { x: kS.x - fx * 1.3 - rx * 0.525, z: kS.z - fz * 1.3 - rz * 0.525 }; }
   else ST.kB = { x: k.x + Math.sin(A) * 1.9, z: k.z + Math.cos(A) * 1.9 };
 }
 function stPredict(vx, vy, vz, x, y, z, aw) {   // where it comes down: at catching height, and on the grass
@@ -3220,20 +3272,60 @@ function stPredict(vx, vy, vz, x, y, z, aw) {   // where it comes down: at catch
   return { c: c || { x, z, t }, gx: x, gz: z, gt: t };
 }
 function stStrike() {
+  if (ST.mode === 'fg') return fgStrike();
   ST.struck = true; const ko = ST.mode === 'ko', user = ST.role === 'kick', p = ST.P, hm = Math.max(0, p - 0.9) / 0.1, hard = user ? (ko ? 1.5 : 1.25) : 1;
   const eA = gauss() * (0.010 + 0.012 * hm) * hard, eE = gauss() * (0.03 + 0.04 * hm) * hard, eP = gauss() * (0.045 + 0.05 * hm) * hard;
   const A = ST.A + eA, v = (ko ? 26 + 40 * p : 22 + 40 * p) * (1 + eP), th = (ko ? 0.66 - 0.12 * p : 0.9 - 0.2 * p) + eE;
   stBV.set(Math.sin(A) * Math.cos(th) * v, Math.sin(th) * v, Math.cos(A) * Math.cos(th) * v);
   const k = ST.kk; let bx, bz; if (ko) { bx = kS.x; bz = kS.z; } else { bx = k.x + Math.sin(A) * 0.8; bz = k.z + Math.cos(A) * 0.8; }
-  scene.add(ball); ball.scale.setScalar(1.8); ball.position.set(bx, 1.1, bz); ball.quaternion.setFromUnitVectors(kV1.set(0, 0, 1), kV2.copy(stBV).normalize()); ST.tumble = 8 + Math.random() * 4;
+  scene.add(ball); stTee.visible = false; ball.rotation.order = 'XYZ'; ball.scale.setScalar(1.8); ball.position.set(bx, ko ? 1.5 : 1.1, bz); ball.quaternion.setFromUnitVectors(kV1.set(0, 0, 1), kV2.copy(stBV).normalize()); ST.tumble = 8 + Math.random() * 4;
   ST.pred = stPredict(stBV.x, stBV.y, stBV.z, bx, 1.1, bz, ST.aw); const c = ST.pred.c;
   ST.catchOK = Math.abs(c.x) < SIDE + 0.2 && Math.abs(c.z) < PH / 2 - 6 * U - 0.5;
-  ST.yds = Math.round(Math.abs(c.z - kS.z) / YU); ST.ph = 'fly'; ST.moveOK = true; ST.acc = 0; ST.grounded = false; ST.touched = false; ST.bounces = 0; ST.flyT = 0;
+  ST.yds = Math.round(Math.abs(c.z - kS.z) / YU); ST.ph = 'fly'; ST.moveOK = true; ST.acc = 0; ST.grounded = false; ST.touched = false; ST.walled = false; ST.looseT = 0; ST.deadT = 0; ST.bounces = 0; ST.flyT = 0; slowT = SLOWD; zp = 1.3;   // hit-stop on the contact
   fxRing(bx, bz, '#ffffff', 0.3, 7); fxRing(bx, bz, '#ffe14a', 0.55, 13); dust({ x: bx, z: bz }, 18, 8);
   for (let i = 0; i < 12; i++) tdSpark(bx, 1.4, bz, stBV.x * 0.2 + (Math.random() - 0.5) * 10, 4 + Math.random() * 10, stBV.z * 0.2 + (Math.random() - 0.5) * 10, 0.5 + Math.random() * 0.5, 1 + (i & 1) * 4, 14, 0.8);
   shk = Math.max(shk, 1.2 + p * 0.6); flashA = Math.max(flashA, 0.3); SFX.kick(); tone(75, 28, 0.5, 'sine', 0.9); try { if (navigator.vibrate) navigator.vibrate([30, 20, 50]); } catch (e) {}
   if (user) popText(Math.round(p * 100) + '% POWER', pcCol.setHSL(0.34 * (1 - p), 0.95, 0.6).getStyle(), bx, bz);
   stTgt.visible = true;
+}
+/* ---- the CPU's field goal: snap, hold, kick; the ball flies for the posts and the bar and the uprights decide it ---- */
+function fgShot(D) {   // launch velocity for a kick of D units: aimed to clear the bar with room, then the errors grow with distance
+  const yd = D / YU, th0 = D < 70 ? 0.68 : D < 100 ? 0.62 : 0.56, yT = BARY + 3.4, c0 = Math.cos(th0), den = 2 * c0 * c0 * (D * Math.tan(th0) - (yT - 1.1));
+  let v = Math.sqrt(30 * D * D / Math.max(den, 1));
+  const eP = gauss() * (0.007 + 0.0008 * yd), eE = gauss() * (0.01 + 0.0009 * yd), eA = gauss() * (0.007 + 0.0007 * yd);
+  v *= 1 + eP; const th = th0 + eE;
+  return stBV.set(Math.sin(eA) * Math.cos(th) * v, Math.sin(th) * v, Math.cos(eA) * Math.cos(th) * v);
+}
+function fgStrike() {
+  ST.struck = true; const bx = kS.x, bz = kS.z; fgShot(-POSTZ - bz);
+  scene.add(ball); ball.rotation.order = 'XYZ'; ball.scale.setScalar(1.8); ball.position.set(bx, 1.1, bz); ball.quaternion.setFromUnitVectors(kV1.set(0, 0, 1), kV2.copy(stBV).normalize()); ST.tumble = 8 + Math.random() * 3;
+  ST.touched = true; ST.walled = true; ST.grounded = false; ST.fgPassed = false; ST.fgBlk = false; ST.ph = 'fgfly'; ST.acc = 0; ST.flyT = 0; ST.pred = null;
+  fxRing(bx, bz, '#ffffff', 0.3, 7); dust({ x: bx, z: bz }, 14, 7); shk = Math.max(shk, 1.0); SFX.kick(); tone(75, 28, 0.5, 'sine', 0.9);
+  for (const r of ST.blue) {   // somebody got a hand on it?
+    if (r.down || r.blkT > 0 || !r.g.visible) continue; const d = Math.hypot(r.x - kS.x, r.z - (kS.z + 1.8)), me = r === ST.me;
+    if (me ? ((ST.dv.on && d < 5.2 && Math.random() < 0.7) || (!ST.dv.on && d < 1.9 && Math.random() < 0.25)) : (d < 2.6 && Math.random() < 0.4)) {
+      ST.fgBlk = true; ST.fgPassed = true; stBV.set((Math.random() - 0.5) * 7, 7, -10); ball.scale.setScalar(1.5); popText('BLOCKED!', '#6dff7a', bx, bz + 3); sbToast('FIELD GOAL BLOCKED!'); SFX.cheer(); shk = Math.max(shk, 1.2); stEnd('fgno', bz); break;
+    }
+  }
+}
+function fgJudge(x, y) {
+  const ax = Math.abs(x), PZp = -POSTZ; let good = false, msg = '';
+  if (y < BARY - 0.6) msg = ax > UPX ? 'NO GOOD - WIDE ' + (x > 0 ? 'LEFT' : 'RIGHT') + '!' : 'NO GOOD - SHORT!';
+  else if (ax > UPX + 0.5) msg = 'NO GOOD - WIDE ' + (x > 0 ? 'LEFT' : 'RIGHT') + '!';
+  else if (ax > UPX - 0.5) { good = Math.random() < 0.5; msg = 'OFF THE UPRIGHT!'; }
+  else if (y < BARY + 0.9) { good = Math.random() < 0.45; msg = 'OFF THE BAR!'; }
+  else good = true;
+  if (good) { cpuScore += 3; popText('FIELD GOAL IS GOOD!', '#ff5a4a', x, PZp - 5); sbToast('CPU FIELD GOAL IS GOOD (+3)'); SFX.groan(); shk = Math.max(shk, 0.6); flashA = Math.max(flashA, 0.3); stEnd('fgok', ST.los); }
+  else { popText(msg, '#6dff7a', x, PZp - 5); sbToast(msg.startsWith('OFF') ? 'NO GOOD! ' + msg : 'NO GOOD!'); SFX.cheer(); shk = Math.max(shk, 0.5); stEnd('fgno', ST.los); }
+}
+function fgFlight(dt) {
+  ST.flyT += dt; ST.acc += dt; let n = 0; const b = ball.position, PZp = -POSTZ;
+  while (ST.acc >= 1 / 120 && n++ < 14) {
+    ST.acc -= 1 / 120; const z0 = b.z; stBall(1 / 120);
+    if (!ST.fgPassed) { if (z0 < PZp && b.z >= PZp) { ST.fgPassed = true; fgJudge(b.x, b.y); } else if (ST.grounded) { ST.fgPassed = true; popText('NO GOOD - SHORT!', '#6dff7a', b.x, b.z); sbToast('NO GOOD!'); SFX.cheer(); stEnd('fgno', ST.los); } }
+  }
+  if (!ST.grounded && Math.random() < 0.9) trailPuff(b, '#ffd23f');
+  bShadow.visible = true; bShadow.position.set(b.x, 0.05, b.z); bShadow.scale.setScalar(clamp(1.4 - b.y / 38, 0.45, 1.4) * 1.1);
 }
 /* ---- the ball in the air / on the ground ---- */
 function stBall(h) {
@@ -3243,70 +3335,137 @@ function stBall(h) {
   else { ball.rotation.x += v.z * h * 0.9; }
   if (b.y <= 0.55 && v.y < 0) {
     b.y = 0.55;
-    if (!ST.touched) { ST.touched = true; ST.touchX = b.x; ST.touchZ = b.z; ST.touchT = ST.flyT; }
+    if (!ST.touched) { ST.touched = true; ST.touchX = b.x; ST.touchZ = b.z; ST.touchT = ST.flyT; if (!ST.caught) stLanded(); }
     if (Math.abs(v.y) > 4) { v.y *= -0.38; v.x *= 0.45; v.z *= 0.45; ST.grounded = true; ST.bounces++; } else { v.y = 0; const k = Math.exp(-h * 5); v.x *= k; v.z *= k; ST.grounded = true; }
   }
-  { const cz = PH / 2 + 1.5; if (Math.abs(b.z) > cz) { b.z = Math.sign(b.z) * cz; v.z *= -0.15; } }
-  b.x = clamp(b.x, -PW / 2 - 0.5, PW / 2 + 0.5);
-}
-function stCatch(R) {
-  ST.caught = true; ST.car = R; R.carry = true; R.b.add(ball); ball.position.set(-0.95, 1.3, 0.55); ball.scale.setScalar(1); ball.rotation.set(0.15, 0, -0.2); stTgt.visible = false; bShadow.visible = false;
-  R.vx = R.vz = 0; ST.ph = 'ret'; SFX.thud(); popText(ST.yds + ' YD ' + (ST.mode === 'ko' ? 'KICK' : 'PUNT'), '#ffe14a', R.x, R.z);
-  const inEZ = ST.dir < 0 ? R.z < GOALZ : R.z > -GOALZ;
-  if (R !== ST.me) {
-    if (inEZ) { const depth = Math.abs(R.z - ST.ownG) / YU; if (ST.mode === 'punt' || (depth > 4 && Math.random() < 0.8)) { stEnd('tb', R.z); return; } }
-    if (ST.mode === 'punt') { let nd = 99; for (const d of ST.KT) nd = Math.min(nd, Math.hypot(d.x - R.x, d.z - R.z)); if (nd < 9 && Math.random() < 0.6) { stEnd('fair', R.z); popText('FAIR CATCH', '#6dff7a', R.x, R.z); return; } }
+  {   // the stands and boards: it comes back off them and stays in play
+    const wz = PH / 2 + 0.3, wx = PW / 2 + 0.3, hz = Math.abs(b.z) > wz, hx = Math.abs(b.x) > wx;
+    if (hz || hx) {
+      const sp0 = Math.hypot(v.x, v.z);
+      if (hz) { b.z = Math.sign(b.z) * wz; v.z *= -0.5; v.x *= 0.75; } else { b.x = Math.sign(b.x) * wx; v.x *= -0.5; v.z *= 0.8; }
+      if (sp0 > 2 && v.y < 3) v.y = 3 + Math.random() * 3;
+      if (!ST.walled && sp0 > 3 && !ST.caught) { ST.walled = true; popText('OFF THE WALL!', '#ffe14a', b.x, b.z); SFX.thud(); shk = Math.max(shk, 0.9); dust({ x: b.x, z: b.z }, 8, 4); }
+    }
   }
 }
-function stEnd(kind, z) {
-  if (ST.ph === 'end') return; ST.ph = 'end'; ST.endK = kind; ST.endZ = z; ST.endT = kind === 'td' ? 3.6 : 1.5; stTgt.visible = false; bShadow.visible = false;
+function stLanded() {   // first time it hits the grass with nobody holding it
+  const b = ball.position, n = Math.round(Math.abs(b.z - kS.z) / YU);
+  if (!ST.walled) popText(n + ' YD ' + (ST.mode === 'ko' ? 'KICK' : 'PUNT'), '#ffe14a', b.x, b.z);
+  sbToast(ST.role === 'ret' ? 'LOOSE BALL! GET IT!' : 'LOOSE BALL!'); dust({ x: b.x, z: b.z }, 8, 4); SFX.thud && SFX.thud();
+}
+function stGrab(a) {   // somebody gets his hands on it
+  if (ST.RT.includes(a)) { stCatch(a, ST.touched || ST.walled); return; }
+  const ko = ST.mode === 'ko', mine = ST.KT === ST.blue;   // the kicking team got there first
+  a.carry = true; a.b.add(ball); ball.position.set(-0.95, 1.3, 0.55); ball.scale.setScalar(1); ball.rotation.set(0.15, 0, -0.2); stTgt.visible = false; bShadow.visible = false; a.vx = a.vz = 0; ST.car = a; SFX.thud();
+  if (ko) {
+    const inEZ = ST.dir < 0 ? a.z < ST.ownG : a.z > ST.ownG;
+    if (inEZ) { ST.tdMine = mine; if (mine) awardTD(a); else { STAT.cpu.td++; cpuScore += 7; sbToast('CPU RECOVERS FOR A TOUCHDOWN!'); SFX.groan(); } popText('RECOVERED IN THE END ZONE!', '#6dff7a', a.x, a.z); stEnd('td', a.z); return; }
+    popText(mine ? 'RECOVERED!' : 'CPU RECOVERS IT!', mine ? '#6dff7a' : '#ff8a5a', a.x, a.z); sbToast(mine ? 'YOUR KICK TEAM RECOVERS!' : 'THEY RECOVER THEIR OWN KICK'); stEnd('rec', a.z);
+  } else { popText('DOWNED', '#ffe14a', a.x, a.z); stEnd('dead', a.z, 'DOWNED'); }
+}
+function stCatch(R, loose) {
+  ST.caught = true; ST.car = R; R.carry = true; R.b.add(ball); ball.position.set(-0.95, 1.3, 0.55); ball.scale.setScalar(1); ball.rotation.set(0.15, 0, -0.2); stTgt.visible = false; bShadow.visible = false;
+  R.vx = R.vz = 0; ST.ph = 'ret'; ST.cz = R.z; SFX.thud(); popText(loose ? 'GOT IT!' : ST.yds + ' YD ' + (ST.mode === 'ko' ? 'KICK' : 'PUNT'), '#ffe14a', R.x, R.z);
+  if (R === ST.me) { shk = Math.max(shk, 0.6); try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {} }
+  const inEZ = ST.dir < 0 ? R.z < GOALZ : R.z > -GOALZ;
+  if (R !== ST.me && !R.red) { if (inEZ) { stEnd('tb', R.z); return; } stEnd('fair', R.z); popText('FELL ON IT', '#6dff7a', R.x, R.z); return; }   // a teammate gets to it first: he just falls on it, the run-back is yours
+  if (R !== ST.me) {
+    if (inEZ && !ST.walled) { const depth = Math.abs(R.z - ST.ownG) / YU; if (ST.mode === 'punt' || (depth > 4 && Math.random() < 0.8)) { stEnd('tb', R.z); return; } }
+    if (ST.mode === 'punt' && !loose) { let nd = 99; for (const d of ST.KT) nd = Math.min(nd, Math.hypot(d.x - R.x, d.z - R.z)); if (nd < 9 && Math.random() < 0.6) { stEnd('fair', R.z); popText('FAIR CATCH', '#6dff7a', R.x, R.z); return; } }
+  }
+}
+function stEnd(kind, z, msg) {
+  if (ST.ph === 'end') return; ST.ph = 'end'; ST.endK = kind; ST.endZ = z; ST.endT = kind === 'td' ? 3.6 : kind === 'fgok' || kind === 'fgno' ? 3.0 : 1.5; stTgt.visible = false; bShadow.visible = false;
   if (kind === 'tb') { popText('TOUCHBACK', '#ffe14a', 0, ST.ownG - ST.dir * 0); sbToast('TOUCHBACK'); }
   else if (kind === 'oobko') { popText('OUT OF BOUNDS', '#ffa23a', ST.touchX, ST.touchZ); sbToast('KICK OUT OF BOUNDS'); }
   else if (kind === 'oob') popText('OUT OF BOUNDS', '#ffa23a', ST.car ? ST.car.x : ST.touchX, z);
-  else if (kind === 'dead') popText('DOWNED', '#ffe14a', ball.position.x, z);
+  else if (kind === 'dead') popText(msg || 'DEAD BALL', '#ffe14a', ball.position.x, z);
 }
 function stTackle(c, d) {
-  c.down = true; c.vx = c.vz = 0; d.down = true; d.vx = d.vz = 0; d.f = Math.atan2(c.x - d.x, c.z - d.z); SFX.thud(); shk = Math.max(shk, 0.5); dust({ x: c.x, z: c.z }, 8, 3);
+  c.down = true; c.vx = c.vz = 0; d.down = true; d.vx = d.vz = 0; d.getUp = 0; d.f = Math.atan2(c.x - d.x, c.z - d.z); SFX.thud(); shk = Math.max(shk, 0.5); dust({ x: c.x, z: c.z }, 8, 3);
   const inEZ = ST.dir < 0 ? c.z < ST.ownG : c.z > ST.ownG;
-  if (inEZ) stEnd('tb', c.z); else { stEnd('tkl', c.z); popText('TACKLED', '#ff8a5a', c.x, c.z); }
+  if (inEZ) stEnd('tb', c.z); else { const n = Math.round(Math.abs(c.z - ST.cz) / YU); stEnd('tkl', c.z); popText('TACKLED', '#ff8a5a', c.x, c.z); popText(n > 0 ? 'RETURN ' + n + ' YDS' : 'NO RETURN', '#ffe14a', c.x + 4, c.z + 3); }
 }
 /* ---- people ---- */
-function stCarrierAI(c, dt) {
-  const fw = -ST.dir; let ax = 0, near = 99, nx = 0;
-  for (const d of ST.KT) { if (d.down) continue; const dz = (d.z - c.z) * fw, dx = d.x - c.x; if (dz > -2.5 && dz < 16 && Math.abs(dx) < 12) { const dist = Math.hypot(dx, dz) + 0.7; ax -= Math.sign(dx || (Math.random() - 0.5)) / dist * (dz > 0 ? 1 : 0.35); if (dz > 0 && dist < near) { near = dist; nx = dx; } } }
-  ax -= c.x * 0.012; if (Math.abs(c.x) > SIDE - 7) ax -= Math.sign(c.x) * 0.3;
-  const tx = c.x + clamp(ax, -1, 1) * 9, tz = c.z + fw * 14;
-  c.cd -= dt; if (near < 4.6 && c.cd <= 0) { c.vx += -Math.sign(nx || 1) * 7; c.cd = 0.9; }
-  steer(c, tx, tz, 11.4 * (c.stun > 0 ? 0.6 : 1), dt, 6);
+function stCarrierAI(c, dt) {   // reads the coverage, picks the lane with the most room, and jukes the first man who gets close
+  const fw = -ST.dir; c.cd -= dt; c.jk = Math.max(0, (c.jk || 0) - dt); c.pl = (c.pl || 0) - dt;
+  if (c.pl <= 0) {
+    c.pl = 0.2; let best = c.tl === undefined ? c.x : c.tl, bs = -1e9;
+    for (let ox = -16; ox <= 16; ox += 2) {
+      const lx = clamp(c.x + ox, -SIDE + 3.5, SIDE - 3.5); let sc = -Math.abs(ox) * 0.035 - Math.abs(lx) * 0.012 + (c.tl !== undefined && Math.abs(lx - c.tl) < 3 ? 0.5 : 0);
+      for (const d of ST.KT) {
+        if (d.down || d.blkT > 0.3) continue; const dz = (d.z - c.z) * fw; if (dz < -3 || dz > 30) continue;
+        const ft = clamp(dz / 11.4, 0, 1.2), dx = Math.abs(d.x + d.vx * ft * 0.6 - lx); sc -= (1 - dz / 34) * 3.2 / (1 + dx * dx * 0.12);
+      }
+      if (sc > bs) { bs = sc; best = lx; }
+    }
+    c.tl = best;
+  }
+  let near = null, nd = 99;
+  for (const d of ST.KT) { if (d.down || d.stun > 0 || d.blkT > 0.3) continue; const dz = (d.z - c.z) * fw; if (dz > -0.5 && dz < 6.5) { const dist = Math.hypot(d.x - c.x, d.z - c.z); if (dist < nd) { nd = dist; near = d; } } }
+  if (near && nd < 5.4 && c.cd <= 0 && c.jk <= 0) {   // juke: burst sideways away from him, and he overruns it
+    let dir = near.x > c.x ? -1 : 1; if (Math.abs(c.x + dir * 8) > SIDE - 3) dir = -dir;
+    c.jk = 0.55; c.jd = dir; c.cd = 0.8 + Math.random() * 0.5; c.vx += dir * 10; c.vz *= 0.8; c.tl = clamp(c.x + dir * 9, -SIDE + 3.5, SIDE - 3.5); c.pl = 0.5; let fooled = 0;
+    for (const d of ST.KT) { if (!d.down && Math.hypot(d.x - c.x, d.z - c.z) < 3.6 && Math.random() < 0.72) { d.stun = 0.55; fooled++; } }
+    if (fooled) { popText('JUKE!', '#6dff7a', c.x, c.z); SFX.swing && SFX.swing(); }
+  }
+  steer(c, c.tl, c.z + fw * 14, 11.7 * (c.stun > 0 ? 0.6 : 1) * (c.jk > 0 ? 0.92 : 1), dt, 10);
 }
 function stCoverAI(c, dt) {
-  if (c.down) return; c.blkT = Math.max(0, c.blkT - dt); const f = c.blkT > 0 ? 0.28 : 1; let tx, tz;
-  if (ST.ph === 'ret' && ST.car) { const k = ST.car, d = Math.hypot(k.x - c.x, k.z - c.z), lead = clamp(d / 22, 0.1, 0.55); tx = k.x + k.vx * lead; tz = k.z + k.vz * lead; if (d > 16) tx = tx * 0.65 + c.lane * 0.35; }
+  if (c.down) return; c.blkT = Math.max(0, c.blkT - dt); if (c.blkT <= 0) c.blocker = null;
+  if (ST.mode === 'fg') { const f = c.blkT > 0 ? 0.12 : c.stun > 0 ? 0.35 : 1; if (ST.struck) { c.vx *= 0.93; c.vz *= 0.93; c.x += c.vx * dt; c.z += c.vz * dt; } else steer(c, kS.x * 0.7 + c.x * 0.3, kS.z + 1.2, c.spd * f * 0.97, dt, 7); return; }   // field goal rush: straight at the kicker
+  if (ST.loose && c === ST.chK) return;   // he's chasing the loose ball
+  const f = c.blkT > 0 ? 0.12 : c.stun > 0 ? 0.35 : 1; let tx, tz;
+  if (!ST.struck) { tx = c.x; tz = c.z + ST.dir * 30; }   // kickoff: the coverage team is already sprinting as the kicker hits it
+  else if (ST.ph === 'ret' && ST.car) { const k = ST.car, d = Math.hypot(k.x - c.x, k.z - c.z), lead = clamp(d / 22, 0.1, 0.55); tx = k.x + k.vx * lead; tz = k.z + k.vz * lead; if (d > 16) tx = tx * 0.65 + c.lane * 0.35; }
   else { const p = ST.pred ? ST.pred.c : { x: 0, z: -ST.dir * -40 }; tx = c.lane * 0.8 + p.x * 0.2; tz = p.z - ST.dir * 5; }
-  steer(c, tx, tz, c.spd * f, dt, 7);
+  steer(c, tx, tz, c.spd * f * (ST.struck ? 1 : 0.8), dt, 7);
 }
-function stBlockerAI(b, dt) {
+function stBlockerAI(b, dt) {   // picks a cover man, runs at him, locks on, and drives him out of the lane
   if (b.down) return; b.spent = Math.max(0, b.spent - dt);
+  if (ST.loose && b === ST.chR) { b.eng = null; return; }
   const k = ST.car || ST.rt;
-  if (b.eng && (b.eng.down || b.eng.blkT <= 0)) { b.eng = null; b.spent = 1.4; }
-  if (b.eng) { const c = b.eng, ex = k.x - c.x, ez = k.z - c.z, el = Math.hypot(ex, ez) || 1; steer(b, c.x + ex / el * 1.3, c.z + ez / el * 1.3, 11, dt, 12); turnTo(b, c.x, c.z, dt); return; }
-  let best = null, bd = 1e9;
-  for (const c of ST.KT) { if (c.down || c.blkT > 0.25) continue; const d = Math.hypot(c.x - b.x, c.z - b.z); if (d < bd) { bd = d; best = c; } }
-  if (!best) { steer(b, k.x, k.z - ST.dir * 0, 7, dt, 6); return; }
-  steer(b, best.x, best.z, 9.4, dt, 8);
-  if (bd < 2.1 && b.spent <= 0) { b.eng = best; best.blkT = 0.8 + Math.random() * 1.0; if (best === ST.me) SFX.clash && SFX.clash(); }
+  if (b.eng && (b.eng.down || b.eng.blkT <= 0 || b.eng.blocker !== b)) { b.eng = null; b.spent = 0.9; }
+  if (b.eng) {
+    const c = b.eng, ex = k.x - c.x, ez = k.z - c.z, el = Math.hypot(ex, ez) || 1;
+    steer(b, c.x + ex / el * 1.25, c.z + ez / el * 1.25, 10, dt, 12); turnTo(b, c.x, c.z, dt);
+    const sx = Math.sign(c.x - k.x || (c.x >= 0 ? 1 : -1)); c.x = clamp(c.x + sx * 2.2 * dt, -PW / 2 + 1.5, PW / 2 - 1.5); c.z = clamp(c.z - ST.dir * 1.6 * dt, -PH / 2 + 1.5, PH / 2 - 1.5);   // shoves him sideways and back
+    return;
+  }
+  const ref = ST.car || (ST.pred ? ST.pred.c : ST.rt); let best = null, bs = 1e9;
+  for (const c of ST.KT) { if (c.down || c.blkT > 0.25 || (c === ST.kk && ST.kt >= 0 && ST.kt < ST.TK + 1.15)) continue; const d = Math.hypot(c.x - b.x, c.z - b.z); if (d > 70) continue; const sc = d + 0.35 * Math.hypot(c.x - ref.x, c.z - ref.z); if (sc < bs) { bs = sc; best = c; } }
+  if (!best) { steer(b, k.x, k.z, 7, dt, 6); return; }
+  steer(b, best.x, best.z, 9.8, dt, 8);
+  if (b.spent <= 0 && Math.hypot(best.x - b.x, best.z - b.z) < 3.0) {
+    b.eng = best; best.blocker = b; best.blkT = 1.2 + Math.random() * 1.3; dust({ x: (b.x + best.x) / 2, z: (b.z + best.z) / 2 }, 4, 2);
+    if (best !== ST.me && Math.random() < 0.17) { best.down = true; best.dn = 0; best.getUp = 1.4 + Math.random() * 0.9; best.blkT = 0; best.blocker = null; b.eng = null; b.spent = 0.5; popText('PANCAKE!', '#ffe14a', best.x, best.z); SFX.thud(); shk = Math.max(shk, 0.45); }
+    else { SFX.clash && SFX.clash(); if (best === ST.me) shk = Math.max(shk, 0.4); }
+  }
+}
+function stChase(dt) {   // the ball is loose: the nearest man on each team (not you) goes for it
+  const b = ball.position, me = ST.me; ST.chT -= dt;
+  if (ST.chT <= 0) {
+    ST.chT = 0.2; ST.chR = ST.chK = null; let d1 = 1e9, d2 = 1e9;
+    for (const [team, kind] of [[ST.RT, 'R'], [ST.KT, 'K']]) for (const a of team) {
+      if (a === me || a.down || !a.g.visible || a.blkT > 0 || (a === ST.kk && ST.kt >= 0 && ST.kt < ST.TK + 1.15)) continue;
+      if (!a.red && ST.looseT < 2 && Math.hypot(me.x - b.x, me.z - b.z) < 14) continue;   // my own teammates give me the first shot at it
+      const d = Math.hypot(a.x - b.x, a.z - b.z); if (kind === 'R' && d < d1) { d1 = d; ST.chR = a; } if (kind === 'K' && d < d2) { d2 = d; ST.chK = a; }
+    }
+  }
+  for (const a of [ST.chR, ST.chK]) if (a && !a.down && !ST.caught) steer(a, b.x + stBV.x * 0.22, b.z + stBV.z * 0.22, a.spd + 1.4, dt, 9);
 }
 function stMeMove(dt, ix, iy, m) {
   const a = ST.me, dv2 = ST.dv; dv2.cd = Math.max(0, dv2.cd - dt); a.blkT = Math.max(0, a.blkT - dt);
-  if (!ST.moveOK || a.down || ST.ph === 'end') { a.vx = a.vz = 0; return; }
+  if (!ST.moveOK || a.down || ST.ph === 'end' || ST.lock) { a.vx = a.vz = 0; return; }
   if (ST.kt >= 0 && ST.kt < ST.TK + 1.15 && a === ST.kk) return;   // still in his kicking motion
+  if (ST.mode === 'fg' && ST.kt < 0) a.z = Math.max(a.z, ST.los + 1.0);   // can't cross the line before the snap
   if (dv2.on) { dv2.t += dt; const T = dv2.t, sp = T < 0.5 ? 23 * (1 - T) : T < 1.0 ? 5 * (1 - (T - 0.5) / 0.5) : 0; a.x = clamp(a.x + dv2.dx * sp * dt, -PW / 2 + 1.5, PW / 2 - 1.5); a.z = clamp(a.z + dv2.dz * sp * dt, -PH / 2 + 1.5, PH / 2 - 1.5); a.vx = dv2.dx * sp; a.vz = dv2.dz * sp; if (T > 1.55) { dv2.on = false; dv2.cd = 0.8; } return; }
   const v = (ST.car === a ? 11.6 : SPEED) * (a.blkT > 0 ? 0.35 : 1); a.vx = ix * v; a.vz = iy * v;
   a.x = clamp(a.x + a.vx * dt, -PW / 2 + 1.5, PW / 2 - 1.5); a.z = clamp(a.z + a.vz * dt, -PH / 2 + 1.5, PH / 2 - 1.5);
   if (m > 0.12) a.f += dAng(Math.atan2(ix, iy), a.f) * (1 - Math.exp(-dt * 14));
 }
 function stDive(dx, dz) {
-  const a = ST.me, d = ST.dv; if (!ST.on || ST.role !== 'kick' || !ST.moveOK || d.on || d.cd > 0 || a.down || ST.car === a || (ST.ph !== 'fly' && ST.ph !== 'ret')) return;
+  const a = ST.me, d = ST.dv; if (!ST.on || (ST.role !== 'kick' && ST.mode !== 'fg') || !ST.moveOK || d.on || d.cd > 0 || a.down || ST.car === a || (ST.ph !== 'fly' && ST.ph !== 'ret' && !(ST.mode === 'fg' && (ST.ph === 'runup' || ST.ph === 'fgfly')))) return;
   const m = Math.hypot(dx, dz) || 1; d.on = true; d.t = 0; d.dx = dx / m; d.dz = dz / m; a.f = Math.atan2(d.dx, d.dz); SFX.swing && SFX.swing(); dust({ x: a.x, z: a.z }, 6, 3);
 }
 function stKickerAnim(a, t) {
@@ -3320,14 +3479,24 @@ function stKickerAnim(a, t) {
   const lean = lerp(0.2 + 0.2 * k, -0.25, sstep(TK - 0.05, TK + 0.2, t)), settle = sstep(TK + 0.5, TK + 1.1, t); a.b.rotation.set(lerp(lean, 0.15, settle), 0, 0);
   const ex = sstep(TK - 0.1, TK + 0.15, t) * (1 - settle);
   [a.b.children[3], a.b.children[4]].forEach((w, i) => { const sg = i ? 1 : -1; w.position.set(sg * 1.2, 1.25, 0.1); w.rotation.x = lerp(Math.sin(ph + (i ? 0 : Math.PI)) * 0.9 * k * run, 0, ex); w.rotation.z = sg * (0.15 + 1.0 * ex); });
-  if (!ST.struck && ST.mode === 'punt') { const w = a.b.children[3]; w.rotation.x = -1.25; w.position.set(-0.6, 1.35, 0.55); }   // holds the ball out in front for the punt
   a.x = x; a.z = z; a.f = f; a.vx = a.vz = 0; a.g.position.set(x, 0, z); a.g.rotation.set(0, f, 0); a.sh.position.set(x, 0.04, z);
 }
+function stHold(a) {   // punter: ball out in front in both hands, then he drops it into his foot
+  const t = ST.kt, dr = t < 0 ? 0 : clamp((t - (ST.TK - 0.26)) / 0.26, 0, 1);
+  [a.b.children[3], a.b.children[4]].forEach((w, i) => { const sg = i ? 1 : -1; w.rotation.x = lerp(-1.3, 0, dr); w.rotation.z = sg * lerp(0.08, 0.4, dr); w.position.set(sg * lerp(0.6, 1.2, dr), lerp(1.38, 1.25, dr), lerp(0.65, 0.1, dr)); });
+  a.g.updateMatrixWorld(true); kV1.set(0, 1.4, 1.0); a.b.localToWorld(kV1); ball.rotation.order = 'YXZ';
+  ball.position.set(kV1.x, kV1.y - 0.42 * dr * dr, kV1.z); ball.rotation.set(0.45 - 0.25 * dr, a.f, 0);
+}
 function stPose(a, dt) {
-  cpose(a, dt);
+  cpose(a, dt); const tt = last / 1000, eng = !!a.eng && !a.eng.down, blocked = a.blkT > 0 && !a.down, jk = a.jk > 0 ? Math.sin(Math.PI * (1 - a.jk / 0.55)) : 0;
   [a.b.children[3], a.b.children[4]].forEach((w, i) => { const sg = i ? 1 : -1;
     if (a.carry && i === 0) { w.rotation.x = -1.25; w.rotation.z = 0; w.position.set(-1.15, 1.3, 0.5); }
-    else { w.position.set(sg * 1.2, 1.25, 0.1); w.rotation.x = Math.sin(a.ph + (i ? 0 : Math.PI)) * 0.9 * a.amp; w.rotation.z = sg * 0.15; } });
+    else if (eng) { w.rotation.x = -1.45; w.rotation.z = sg * 0.25; w.position.set(sg * 0.85, 1.45, 0.55); }   // arms up and into him
+    else if (blocked) { w.position.set(sg * 1.2, 1.25, 0.1); w.rotation.x = Math.sin(tt * 26 + i * 2) * 0.6; w.rotation.z = sg * (0.5 + 0.3 * Math.sin(tt * 19 + i)); }
+    else { w.position.set(sg * 1.2, 1.25, 0.1); w.rotation.x = Math.sin(a.ph + (i ? 0 : Math.PI)) * 0.9 * a.amp; w.rotation.z = sg * (0.15 + 0.9 * jk); } });
+  a.b.rotation.x += eng ? 0.35 : blocked ? -0.2 : 0;
+  a.b.rotation.z = eng ? Math.sin(tt * 32 + a.ph) * 0.05 : blocked ? Math.sin(tt * 30 + a.ph) * 0.11 : jk ? -a.jd * Math.sign(Math.cos(a.f) || 1) * 0.38 * jk : Math.sin(a.ph) * 0.1 * a.amp;
+  const wd = (eng || blocked) ? 0.3 : 1; a.b.position.y = Math.abs(Math.cos(a.ph)) * 0.1 * a.amp * wd; a.b.rotation.y = Math.sin(a.ph) * 0.08 * a.amp * wd;   // the duck waddle
   if (a === ST.me && ST.dv.on) { const T = ST.dv.t, pit = T < 0.16 ? T / 0.16 : T < 1.0 ? 1 : Math.max(0, 1 - (T - 1.0) / 0.55); a.g.rotation.x = 1.5 * pit; a.g.position.y = T < 0.5 ? Math.sin(Math.PI * T / 0.5) * 1.1 * pit : 0.25 * pit; }
   a.sh.position.set(a.x, 0.04, a.z);
 }
@@ -3335,6 +3504,7 @@ function stPose(a, dt) {
 function stStep(dt, rdt, ix, iy, m) {
   ST.t += dt; windFx(rdt, true); const me = ST.me;
   if (ST.t > 70 && ST.ph !== 'end') stEnd('dead', ball.position.z);
+  ST.lock = ST.role === 'ret' && ST.ph === 'fly' && ST.struck && !!ST.pred && ST.flyT < ST.pred.gt * 0.3;   // the kick cinematic is looking the other way: hold still
   if (ST.ph === 'aim') {
     if (K.ph === 'aim') {   // smoothed aim + the shaking that makes it hard (harder than the extra point)
       K.t += dt; const hd2 = ST.mode === 'ko' ? 1.7 : 1.35; let d = wrapA(K.aimA - K.sA); K.sA += d * (1 - Math.exp(-rdt * 12)); K.sP += (K.aimP - K.sP) * (1 - Math.exp(-rdt * 12));
@@ -3349,49 +3519,66 @@ function stStep(dt, rdt, ix, iy, m) {
   if (ST.ph === 'fly') stFlight(dt);
   else if (ST.ph === 'ret') stRet(dt);
   else if (ST.ph === 'end') { ST.endT -= dt; if (ST.endT <= 0) { stDone(); return; } }
+  if (ST.mode === 'fg' && ST.struck && (ST.ph === 'fgfly' || ST.ph === 'end')) fgFlight(dt);
   // everybody else
-  const live = ST.ph === 'fly' || ST.ph === 'ret';
+  const live = ST.ph === 'fly' || ST.ph === 'ret', koRun = ST.mode === 'ko' && !ST.struck && ST.kt >= ST.TK * 0.55, fgRun = ST.mode === 'fg' && ST.kt >= 0;
   stMeMove(dt, ix, iy, m);
-  if (live) {
-    for (const c of ST.KT) { if (c === me || (c === ST.kk && ST.kt >= 0 && ST.kt < ST.TK + 1.15)) continue; stCoverAI(c, dt); }
-    for (const b of ST.RT) { if (b === ST.rt || b === me) continue; stBlockerAI(b, dt); }
-  }
+  if (live || koRun || fgRun) for (const c of ST.KT) { if (c === me || (c === ST.kk && ST.kt >= 0 && ST.kt < ST.TK + 1.15)) continue; stCoverAI(c, dt); }
+  if (live || fgRun) for (const b of ST.RT) { if (b === ST.rt && !ST.car || b === me || b === ST.kk) continue; if (b === ST.car) continue; stBlockerAI(b, dt); }
   for (const grp of [ST.blue, ST.red]) for (let i = 0; i < grp.length; i++) { const a = grp[i]; if (!a.g.visible || a.down) continue; for (let j = i + 1; j < grp.length; j++) { const o = grp[j]; if (!o.g.visible || o.down) continue; const dx = o.x - a.x, dz = o.z - a.z, d = Math.hypot(dx, dz); if (d < 1.5 && d > 1e-4) { const p = (1.5 - d) * 0.5; a.x -= dx / d * p; a.z -= dz / d * p; o.x += dx / d * p; o.z += dz / d * p; } } }
-  for (const a of ST.blue.concat(ST.red)) { if (!a.g.visible) continue; if (a === ST.kk && ST.kt >= 0 && ST.kt < ST.TK + 1.15) { stKickerAnim(a, ST.kt); continue; } if (a.down) a.dn = Math.min(1, a.dn + dt * 5); stPose(a, dt); }
+  for (const a of ST.blue.concat(ST.red)) {
+    if (!a.g.visible) continue; a.stun = Math.max(0, a.stun - dt);
+    if (a.getUp > 0) { a.getUp -= dt; if (a.getUp <= 0) { a.down = false; a.dn = 0; } }
+    if (a === ST.kk && ST.kt >= 0 && ST.kt < ST.TK + 1.15) { stKickerAnim(a, ST.kt); continue; }
+    if (a.down) a.dn = Math.min(1, a.dn + dt * 5); stPose(a, dt);
+  }
   // ball before the kick
-  if (ST.kt >= 0 && !ST.struck && ST.mode === 'punt') { ball.position.set(0, 1.5, 0.95); }
-  if (ST.mode === 'ko' && !ST.struck) { ball.position.set(kS.x, 0.95, kS.z); }
-  // rings: me on my side of the ball, a blue ring under the CPU carrier
-  const cc = ST.car && ST.car !== me && ST.ph === 'ret' ? ST.car : null; ring2.visible = !!cc; if (cc) { ring2.position.set(cc.x, 0, cc.z); ring2.scale.setScalar(1 + 0.08 * Math.sin(last / 140)); }
+  if (!ST.struck) {
+    if (ST.mode === 'punt') stHold(ST.kk);
+    else if (ST.mode === 'fg') { const u = ST.kt < 0 ? 0 : clamp(ST.kt / 0.4, 0, 1); ball.position.set(kS.x * u, lerp(0.6, 0.95, u) + 2.6 * u * (1 - u), lerp(ST.los - 0.5, kS.z, u)); ball.rotation.set(-1.4 + (u >= 1 ? 0.25 : u * 5), 0, 0); }   // snap back to the holder, who sets it down
+    else ball.position.set(kS.x, 1.63, kS.z);
+  }
+  // rings: me on my side of the ball, a ring under the CPU carrier
+  const cc = ST.car && ST.car.red && ST.ph === 'ret' ? ST.car : null; ring2.visible = !!cc; if (cc) { ring2.position.set(cc.x, 0, cc.z); ring2.scale.setScalar(1 + 0.08 * Math.sin(last / 140)); }
   ring.visible = ST.moveOK && !!me && me.g.visible && ST.ph !== 'end' && !(ST.ph === 'aim'); if (ring.visible) { ring.position.set(me.x, 0, me.z); ring.scale.setScalar(1 + 0.07 * Math.sin(last / 160)); }
-  stick.style.display = ST.moveOK && ST.ph !== 'end' ? '' : 'none';
+  stick.style.display = ST.moveOK && ST.ph !== 'end' && !ST.lock ? '' : 'none';
 }
 function stFlight(dt) {
   ST.flyT += dt; ST.acc += dt; let n = 0; while (ST.acc >= 1 / 120 && n++ < 14) { ST.acc -= 1 / 120; stBall(1 / 120); }
-  const b = ball.position, R = ST.rt, c = ST.pred.c;
+  const b = ball.position, R = ST.rt, c = ST.pred.c, me = ST.me, loose = ST.touched || ST.walled; ST.loose = loose;
   if (!ST.grounded) { if (Math.random() < 0.9) trailPuff(b, '#ffd23f'); }
   bShadow.visible = true; bShadow.position.set(b.x, 0.05, b.z); bShadow.scale.setScalar(clamp(1.4 - b.y / 38, 0.45, 1.4) * 1.1);
-  if (!ST.touched) { stTgt.position.set(c.x, 0.09, c.z); } stTgt.scale.setScalar(1 + 0.12 * Math.sin(last / 110)); stTgt.visible = !ST.caught && !ST.touched;
+  stTgt.position.set(c.x, 0.09, c.z); stTgt.scale.setScalar(1 + 0.12 * Math.sin(last / 110)); stTgt.visible = !ST.caught && !loose;
   if (!ST.caught) {
-    if (R !== ST.me && !R.down) { if (ST.catchOK && !ST.touched) steer(R, c.x, c.z, 12.5, dt, 9); else if (ST.touched && !ST.dead) steer(R, b.x, b.z, 11, dt, 8); else { R.vx *= 0.9; R.vz *= 0.9; } }
-    const d = Math.hypot(b.x - R.x, b.z - R.z);
-    if (d < (R === ST.me ? 3.1 : 2.4) && b.y < (R === ST.me ? 4.4 : 3.6) && (stBV.y < 0 || ST.grounded) && !R.down && !ST.dead) { stCatch(R); return; }
+    if (loose) { ST.looseT += dt; stChase(dt); }
+    else if (R !== me && !R.down) { if (ST.catchOK) steer(R, c.x, c.z, 12.5, dt, 9); else { R.vx *= 0.9; R.vz *= 0.9; } }
+    let who = null, wd = 1e9;   // in the air only the deep man can take it; once it's loose, anybody who reaches it
+    for (const a of ST.blue.concat(ST.red)) {
+      if (!a.g.visible || a.down || a.stun > 0 || a.blkT > 0 || (a === ST.kk && ST.kt >= 0 && ST.kt < ST.TK + 1.15)) continue;
+      if (!loose && a !== R) continue;
+      if (loose && !a.red && a !== me && ST.looseT < 2 && Math.hypot(me.x - b.x, me.z - b.z) < 14) continue;
+      const d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (d < (a === me ? 3.1 : 2.4) && b.y < (a === me ? 4.4 : 3.6) && (stBV.y < 0 || ST.grounded) && d < wd && !ST.dead) { who = a; wd = d; }
+    }
+    if (who) { stGrab(who); return; }
   }
-  if (ST.touched && !ST.caught && ST.ph === 'fly') {
-    const inEZ = ST.dir < 0 ? ST.touchZ < ST.ownG : ST.touchZ > ST.ownG;
-    if (Math.abs(ST.touchX) > SIDE + 0.3 && !ST.landedOK) { ST.dead = true; stEnd(ST.mode === 'ko' ? 'oobko' : 'oob', clamp(ST.touchZ, -PH / 2 + 8, PH / 2 - 8)); }
-    else if (inEZ) { ST.dead = true; stEnd('tb', ST.touchZ); }
-    else if (Math.abs(b.x) > SIDE + 0.5) { ST.dead = true; stEnd('oob', b.z); }
-    else { ST.deadT += dt; const sp = Math.hypot(stBV.x, stBV.z); if ((sp < 0.8 && ST.deadT > 0.7) || ST.deadT > 5) { ST.dead = true; const ez = ST.dir < 0 ? b.z < ST.ownG : b.z > ST.ownG; stEnd(ez ? 'tb' : 'dead', b.z); } }
+  if (loose && !ST.caught && ST.ph === 'fly') {
+    const ko = ST.mode === 'ko';
+    if (!ST.walled && ST.touched && Math.abs(ST.touchX) > SIDE + 0.3) { ST.dead = true; stEnd(ko ? 'oobko' : 'oob', clamp(ST.touchZ, -PH / 2 + 8, PH / 2 - 8)); }
+    else if (!ST.walled && ST.touched && Math.abs(b.x) > SIDE + 0.5) { ST.dead = true; stEnd('oob', clamp(b.z, -PH / 2 + 8, PH / 2 - 8)); }
+    else if (ST.touched) {
+      const sp = Math.hypot(stBV.x, stBV.z); if (sp < 0.8 && b.y < 0.7) ST.deadT += dt; else ST.deadT = 0;
+      if (ST.deadT > 7 || ST.looseT > 20) { ST.dead = true; const ez = ST.dir < 0 ? b.z < ST.ownG : b.z > ST.ownG; stEnd(ez ? 'tb' : 'dead', b.z); }
+    }
   }
 }
 function stRet(dt) {
-  const c = ST.car; if (!c) return; if (ST.kt >= 0) ST.kt += 0;
+  const c = ST.car; if (!c) return;
   if (!c.down) { if (c !== ST.me) stCarrierAI(c, dt); }
   if (Math.abs(c.x) > SIDE && !c.down) { stEnd('oob', c.z); c.vx = c.vz = 0; return; }
   if ((ST.dir < 0 && c.z >= ST.scoreG) || (ST.dir > 0 && c.z <= ST.scoreG)) {   // returned it all the way back
-    c.vx = c.vz = 0;
-    if (c === ST.me) { awardTD(c); stEnd('td', c.z); } else { cpuScore += 7; popText('TOUCHDOWN!', '#ff5a4a', c.x, c.z); sbToast('CPU RETURN TOUCHDOWN!'); SFX.groan(); shk = Math.max(shk, 0.7); stEnd('td', c.z); }
+    c.vx = c.vz = 0; ST.tdMine = ST.RT === ST.blue;
+    if (ST.tdMine) { awardTD(c); stEnd('td', c.z); } else { STAT.cpu.td++; cpuScore += 7; popText('TOUCHDOWN!', '#ff5a4a', c.x, c.z); sbToast('CPU RETURN TOUCHDOWN!'); SFX.groan(); shk = Math.max(shk, 0.7); stEnd('td', c.z); }
     return;
   }
   const dv2 = ST.dv;
@@ -3406,20 +3593,150 @@ function stDone() {
   if (k === 'tb') z = kick ? stCpuYd(ko ? 25 : 20) : stMyYd(ko ? 25 : 20);
   else if (k === 'oobko') z = kick ? stCpuYd(40) : stMyYd(40);
   stExit();
-  if (k === 'td') { if (kick) stStart('ko', 'ret'); else resetPlay(true); return; }
-  if (kick) toDefense(z + 2.5, false); else cpuToOffense(z);
+  if (k === 'fgok') return stStart('ko', 'ret');
+  if (k === 'fgno') return cpuToOffense(Math.min(ST.los - 12.7, stMyYd(20)));   // a miss: my ball at the spot of the kick (or my 20 if that's closer to my goal)
+  if (k === 'td') { if (ST.tdMine) resetPlay(true); else stStart('ko', 'ret'); return; }
+  if (kick !== (k === 'rec')) toDefense(z + 2.5, false); else cpuToOffense(z);   // a recovered kick flips who gets the ball
 }
+/* ---- the cameras: a slow push-in behind the kicker, a chase cam on the ball, a crane, then back to the action ---- */
 function stCam(rdt) {
-  const me = ST.me, b = ball.position; let px, py, pz, lx, ly, lz, sp = 3.2;
-  if (ST.role === 'kick' && (ST.ph === 'aim' || ST.kt >= 0 && !ST.struck)) { px = kS.x * 0.4; py = 26; pz = kS.z + 31; lx = 0; ly = 0; lz = kS.z - 10; }
-  else if (ST.role === 'kick' && ST.ph === 'fly' && !ST.caught) { px = b.x * 0.4; py = 15 + clamp(b.y * 0.3, 0, 9); pz = b.z + 30; lx = b.x * 0.6; ly = b.y * 0.35; lz = b.z - 16; sp = 4; }
-  else if (ST.role === 'kick') { const c = ST.car || ST.rt, fx = (c.x + me.x) * 0.5, fz = (c.z + me.z) * 0.5; px = fx * 0.55; py = 28; pz = fz + 32; lx = fx * 0.7; ly = 0; lz = fz - 18; }
-  else if (ST.ph === 'wait') { px = me.x * 0.5; py = 36; pz = me.z + 30; lx = me.x * 0.6; ly = 0; lz = me.z - 24; }
-  else { px = me.x * 0.55; py = 36; pz = me.z + 30; lx = me.x * 0.7; ly = 0; lz = me.z - 14; if (ST.ph === 'fly' && !ST.caught && ST.pred) { lz = lerp(lz, ST.pred.c.z, 0.35); lx = lerp(lx, ST.pred.c.x, 0.3); } }
+  const me = ST.me, b = ball.position, d = ST.mode === 'fg' ? 1 : ST.dir, kick = ST.role === 'kick', k = ST.kk, tgt = ST.car || me;
+  let px, py, pz, lx, ly, lz, sp = 3.2;
+  const pt = ST.pred ? ST.pred.gt : 3.5, u = ST.struck ? clamp(ST.flyT / pt, 0, 1) : 0, loose = ST.touched || ST.walled;
+  if (kick && ST.ph === 'aim') { px = kS.x * 0.4; py = 26; pz = kS.z + 31; lx = 0; ly = 0; lz = kS.z - 10; }
+  else if (!ST.struck && (ST.kt >= 0 || (!kick && ST.ph === 'wait' && ST.t >= 1.0))) {   // run-up: dolly in behind and beside the kicker
+    const uu = ST.kt >= 0 ? (kick ? 0 : 0.5) + (kick ? 1 : 0.5) * clamp(ST.kt / ST.TK, 0, 1) : clamp((ST.t - 1.0) / 1.9, 0, 1) * 0.5, ko = ST.mode === 'ko';
+    px = k.x + lerp(11, 6, uu) * (kick ? 1 : -1); py = lerp(10, 5, uu); pz = k.z - d * lerp(ko ? 19 : 15, 11, uu);
+    lx = (k.x + kS.x) / 2; ly = 1.5; lz = (k.z + kS.z) / 2 + d * 3; sp = 4.5;
+  }
+  else if (!kick && ST.car && !ST.car.down && ST.caught) {   // run-play chase cam on whoever has the ball
+    const c = ST.car, bxR = -clamp((c.vx || 0) / 10, -1, 1) * 0.45; ST.bxS = (ST.bxS || 0) + (bxR - (ST.bxS || 0)) * (1 - Math.exp(-rdt * 3));
+    const hh = Math.hypot(ST.bxS, 1), bx = ST.bxS / hh, bz = 1 / hh;   // behind the carrier (opposite the way he runs)
+    ST.bdS = (ST.bdS || 14) + (14 - (ST.bdS || 14)) * (1 - Math.exp(-rdt * 3));
+    px = c.x + bx * ST.bdS; py = 6.3; pz = c.z - Math.sign(ST.scoreG - c.z) * bz * ST.bdS; lx = c.x + (c.vx || 0) * 0.3; ly = 0.8; lz = c.z + (c.vz || 0) * 0.4; sp = 5;
+  }
+  else if (ST.mode === 'fg' && ST.struck) {
+    const PZp = -POSTZ, uu = clamp((b.z - kS.z) / (PZp - kS.z), 0, 1);
+    if (ST.fgBlk) { px = 0; py = 20; pz = kS.z - 10; lx = 0; ly = 0; lz = kS.z + 6; sp = 4; }
+    else if (uu < 0.33 && !ST.fgPassed) { px = b.x * 0.5; py = 5 + b.y * 0.3; pz = b.z - 15; lx = b.x * 0.7; ly = b.y * 0.9 + 1; lz = b.z + 10; sp = 9; }   // chase the kick toward the uprights
+    else { px = 27; py = 9; pz = PZp - 20; lx = 0; ly = 11; lz = PZp; sp = 3.5; }   // the side view of the posts
+  }
+  else if (ST.struck && ST.ph === 'fly' && !ST.caught && !loose && u < 0.3) {   // chase cam right behind the ball
+    const h = Math.hypot(stBV.x, stBV.z) || 1, hx = stBV.x / h, hz = stBV.z / h;
+    px = b.x - hx * 14; py = 8 + b.y * 0.45; pz = b.z - hz * 15; lx = b.x + hx * 3; ly = b.y * 0.92; lz = b.z + hz * 3; sp = 10;
+  }
+  else if (kick && ST.struck && ST.ph === 'fly' && !ST.caught && !loose && u < 0.6) { px = b.x * 0.5 + 16; py = 15 + b.y * 0.5; pz = b.z + 24; lx = b.x; ly = b.y * 0.5; lz = b.z - 8; sp = 3; }   // crane up and to the side
+  else if (kick && !ST.caught && ST.ph === 'fly') { px = b.x * 0.5; py = 17; pz = b.z + 26; lx = b.x * 0.7; ly = 0; lz = b.z - 8; sp = 4; }   // landing cam
+  else if (kick) { const c = ST.car || ST.rt, fx = (c.x + me.x) * 0.5, fz = (c.z + me.z) * 0.5; px = fx * 0.55; py = 28; pz = fz + 32; lx = fx * 0.7; ly = 0; lz = fz - 18; }
+  else if (ST.ph === 'wait') { const rz = Math.sign(ST.scoreG - me.z) || -1; px = me.x * 0.9; py = 7; pz = me.z - rz * 15; lx = me.x; ly = 4; lz = me.z + rz * 22; }   // low and right behind my returner, looking up the field
+  else if (!loose && !ST.caught && ST.ph === 'fly' && ST.pred) { const rz = Math.sign(ST.scoreG - me.z) || -1, gx = ST.pred.c.x, gz = ST.pred.c.z; px = me.x * 0.8 + (gx - me.x) * 0.1; py = 8; pz = me.z - rz * 16; lx = lerp(me.x, gx, 0.6); ly = 3 + b.y * 0.3; lz = lerp(me.z, gz, 0.6); sp = 4; }   // low behind him, watching the ball come down
+  else { px = tgt.x * 0.55; py = 34; pz = tgt.z + 29; lx = tgt.x * 0.7; ly = 0; lz = tgt.z - 14; if (ST.ph === 'fly' && !ST.caught && ST.pred) { const gz = loose ? b.z : ST.pred.c.z, gx = loose ? b.x : ST.pred.c.x; lz = lerp(lz, gz, 0.4); lx = lerp(lx, gx, 0.3); } }
   if (!ST.camInit) { ST.cam.copy(camera.position); ST.look.set(lx, ly, lz); ST.camInit = true; }
   const a = 1 - Math.exp(-rdt * sp); ST.cam.x += (px - ST.cam.x) * a; ST.cam.y += (py - ST.cam.y) * a; ST.cam.z += (pz - ST.cam.z) * a; ST.look.x += (lx - ST.look.x) * a; ST.look.y += (ly - ST.look.y) * a; ST.look.z += (lz - ST.look.z) * a;
-  camera.position.copy(ST.cam); camT.set(ST.look.x, 0, ST.look.z + 4);
+  ST.cam.y = Math.max(ST.cam.y, 1.6); camera.position.copy(ST.cam); camT.set(ST.look.x, 0, ST.look.z + 4);
 }
+
+/* ================= GAME OVER: celebration, camera flight to the big screen, final stats ================= */
+const OV = { on: false, T: 0, win: 0, camInit: false, btn: false };   // win: 1 = Mallards, -1 = Hawks, 0 = tie
+const ovCv = document.createElement('canvas'); ovCv.width = 1024; ovCv.height = 448; const ovX = ovCv.getContext('2d'); const ovTex = nearest(new THREE.CanvasTexture(ovCv));
+const OVF = "'Press Start 2P', monospace";
+function ovDraw(T) {
+  const q = ovX, Wd = 1024, Hd = 448, t0 = 0.4;
+  const g = q.createLinearGradient(0, 0, 0, Hd); g.addColorStop(0, '#0d2866'); g.addColorStop(1, '#050d24'); q.fillStyle = g; q.fillRect(0, 0, Wd, Hd);
+  q.fillStyle = 'rgba(255,255,255,0.035)'; for (let y = 0; y < Hd; y += 6) q.fillRect(0, y, Wd, 2);   // LED scanlines
+  q.textBaseline = 'middle'; q.textAlign = 'center';
+  const txt = (s, x, y, sz, c, sh) => { q.font = sz + 'px ' + OVF; if (sh) { q.fillStyle = sh; q.fillText(s, x + 3, y + 3); } q.fillStyle = c; q.fillText(s, x, y); };
+  q.fillStyle = '#ffd23f'; q.fillRect(0, 0, Wd, 40); txt('DUCK BALL  -  FINAL', 512, 21, 20, '#10203d');
+  const ease3 = u => 1 - Math.pow(1 - clamp(u, 0, 1), 3), blink = Math.floor(T * 3) & 1;
+  const sc = [score, cpuScore], P = [STAT.my, STAT.cpu], nm = ['MALLARDS', 'HAWKS'], col = ['#1c47a0', '#a8202e'], lite = ['#4d8bff', '#ff5a5a'];
+  const su = ease3((T - t0) / 1.0);
+  for (let i = 0; i < 2; i++) {
+    const x0 = i ? 556 : 20, won = OV.win === (i ? -1 : 1);
+    q.fillStyle = col[i]; q.fillRect(x0, 54, 448, 112);
+    q.strokeStyle = won ? (blink ? '#ffe14a' : '#ffffff') : '#0a0f22'; q.lineWidth = won ? 8 : 4; q.strokeRect(x0 + 2, 56, 444, 108);
+    txt(nm[i], x0 + 224, 84, 24, '#fff', '#000');
+    txt(String(Math.round(sc[i] * su)), x0 + 224, 132, 52, '#ffe14a', '#000');
+    if (won && su > 0.9) txt('WINNER!', x0 + 224, 156, 12, blink ? '#fff' : '#6dff7a');
+  }
+  txt(OV.win === 0 ? 'TIE' : 'VS', 512, 110, OV.win === 0 ? 26 : 30, '#fff', '#000');
+  const rows = [['PASSING YDS', 'pass'], ['RUSHING YDS', 'rush'], ['TOTAL YDS', 'tot'], ['TOUCHDOWNS', 'td'], ['INTS THROWN', 'int']];
+  const val = (p, k) => k === 'tot' ? p.pass + p.rush : p[k];
+  rows.forEach((r, i) => {
+    const y = 198 + i * 50, u = ease3((T - t0 - 0.9 - i * 0.55) / 1.3); if (u <= 0) return;
+    q.fillStyle = 'rgba(255,255,255,0.07)'; q.fillRect(20, y - 21, 984, 42);
+    const a = val(P[0], r[1]), b = val(P[1], r[1]), mx = Math.max(Math.abs(a), Math.abs(b), r[1] === 'td' || r[1] === 'int' ? 3 : 50);
+    const better = r[1] === 'int' ? (a < b ? 0 : a > b ? 1 : -1) : (a > b ? 0 : a < b ? 1 : -1);
+    txt(r[0], 512, y, 14, '#cfe0ff');
+    const bw = 220;
+    q.fillStyle = lite[0]; q.fillRect(432 - bw * clamp(Math.abs(a) / mx, 0, 1) * u, y - 11, bw * clamp(Math.abs(a) / mx, 0, 1) * u, 22);
+    q.fillStyle = lite[1]; q.fillRect(592, y - 11, bw * clamp(Math.abs(b) / mx, 0, 1) * u, 22);
+    txt(String(Math.round(a * u)), 110, y, 26, better === 0 ? '#ffe14a' : '#fff', '#000'); txt(String(Math.round(b * u)), 914, y, 26, better === 1 ? '#ffe14a' : '#fff', '#000');
+  });
+  ovTex.needsUpdate = true;
+}
+function startGameOver() {
+  if (OV.on) return; OV.on = true; OV.T = 0; OV.camInit = false;
+  OV.win = score > cpuScore ? 1 : score < cpuScore ? -1 : 0;
+  stMake(); stHideGame(); ST.on = false; stTee.visible = false; stTgt.visible = false; bShadow.visible = false; ball.visible = false; ring.visible = false; ring2.visible = false;
+  play = 'over'; cpuLive = false; CP.s = 'off'; dv.on = false; aiming = false;
+  for (const el of Array.from(document.body.children)) if (el.tagName === 'DIV' && !String(el.id).startsWith('ov')) el.style.display = 'none';
+  const st = document.createElement('style'); st.textContent = '@keyframes ovp{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.06)}}';
+  document.head.appendChild(st);
+  const bn = document.createElement('div'); bn.id = 'ovB'; bn.style.cssText = 'position:fixed;left:50%;top:22%;transform:translateX(-50%);text-align:center;font-family:"Press Start 2P",monospace;color:#ffe14a;text-shadow:4px 4px 0 #000;pointer-events:none;z-index:50;opacity:0;white-space:nowrap';
+  bn.innerHTML = '<div style="font-size:min(10vw,64px)">FINAL</div><div style="font-size:min(4vw,24px);margin-top:14px;color:#fff">' + (OV.win > 0 ? 'MALLARDS WIN!' : OV.win < 0 ? 'HAWKS WIN' : 'TIE GAME') + '</div>';
+  document.body.appendChild(bn);
+  const bt = document.createElement('div'); bt.id = 'ovBtn'; bt.textContent = 'PLAY AGAIN'; bt.style.cssText = 'position:fixed;left:50%;bottom:6%;transform:translateX(-50%);font-family:"Press Start 2P",monospace;font-size:min(3.4vw,18px);padding:14px 22px;background:#ffd23f;color:#10203d;border:4px solid #fff;box-shadow:4px 4px 0 #000;z-index:60;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .6s;animation:ovp 1.1s infinite';
+  bt.addEventListener('click', () => location.reload()); document.body.appendChild(bt);
+  // the teams
+  const W = OV.win >= 0 ? ST.blue : ST.red, L = OV.win >= 0 ? ST.red : ST.blue; OV.W = W; OV.L = L;
+  const place = (a, x, z, f) => { stPlace(a, x, z, f); a.g.visible = true; a.sh.visible = true; };
+  W.forEach((a, i) => { const ang = i / W.length * Math.PI * 2, r = i < 4 ? 2.5 : 5.4; a.hx = Math.cos(ang) * r + (OV.win === 0 ? (W === ST.blue ? -9 : 9) : 0); a.hz = Math.sin(ang) * r; place(a, a.hx, a.hz, Math.atan2(-a.hx, -a.hz)); a.seed = i * 1.37; });
+  L.forEach((a, i) => { const sx = OV.win === 0 ? 9 : 17; place(a, (L === ST.red ? 1 : -1) * (OV.win === 0 ? sx : sx + (i % 3) * 2) , -14 + i * 2.8, 0); a.seed = i * 0.9; });
+  OV.cx = OV.win === 0 ? 0 : 0; OV.cz = 0;
+  tdStart({ x: 0, z: 0 }); OV.ev = [[1.6, () => tdStart({ x: 0, z: -4 })], [3.4, () => tdStart({ x: 0, z: 4 })], [5.6, () => tdStart({ x: 0, z: 0 })]];
+  JUMBO.g.scale.setScalar(2.4); JUMBO.g.position.y = 62; SFX.cheer(); flashA = 0.5; JUMBO.scr.material.map = ovTex; JUMBO.scr.material.needsUpdate = true;
+  addEventListener('pointerdown', () => { if (OV.T > 0.8 && OV.T < 9.5) OV.T = 9.5; }, true);
+  ovDraw(0);
+}
+function overStep(rdt) {
+  const T = OV.T += rdt, cam = camera;
+  while (OV.ev.length && T >= OV.ev[0][0]) OV.ev.shift()[1]();
+  if (T < 8 && Math.floor(T * 2.2) !== Math.floor((T - rdt) * 2.2)) tdConfetti((Math.random() - 0.5) * 16, 14, (Math.random() - 0.5) * 16, 14, 10, 6);
+  if (T < 8 && Math.floor(T / 2.5) !== Math.floor((T - rdt) / 2.5)) SFX.cheer();
+  // winners jump, wings up; losers shuffle off with their heads down
+  OV.W.forEach((a, i) => {
+    const tt = T * 7 + a.seed, hop = OV.win === 0 ? 0.25 : Math.max(0, Math.sin(tt)) * 1.5;
+    a.x = a.hx + Math.sin(T * 1.3 + a.seed) * 0.6; a.z = a.hz + Math.cos(T * 1.1 + a.seed) * 0.6; a.vx = a.vz = 0; a.f = Math.atan2(-a.x, -a.z) + (i % 3 === 0 ? T * 6 : Math.sin(T * 2 + a.seed) * 0.5);
+    a.g.position.set(a.x, hop, a.z); a.g.rotation.y = a.f; a.g.rotation.x = 0; a.sh.position.set(a.x, 0.04, a.z); a.sh.scale.setScalar(1 - hop * 0.12);
+    const bd = a.b; bd.position.y = 0; bd.rotation.x = -0.1; bd.rotation.z = Math.sin(tt) * 0.08; bd.rotation.y = 0;
+    [bd.children[3], bd.children[4]].forEach((w, k) => { const sg = k ? 1 : -1; w.position.set(sg * 1.15, 1.5, 0.1); w.rotation.x = -2.7 + Math.sin(T * 13 + k * Math.PI + a.seed) * 0.35; w.rotation.z = sg * (0.25 + 0.15 * Math.sin(T * 9 + a.seed)); });
+    a.lg.forEach((L, k) => { L.rotation.x = Math.sin(tt + k * Math.PI) * 0.5 * (hop > 0.1 ? 1 : 0.2); });
+  });
+  const side = OV.L === ST.red ? 1 : -1;
+  OV.L.forEach((a, i) => {
+    a.vx = T < 6 ? side * 1.6 : 0; a.vz = 0; a.x += a.vx * rdt; a.f = side > 0 ? Math.PI / 2 : -Math.PI / 2; stPose(a, rdt);
+    a.b.rotation.x += 0.3; [a.b.children[3], a.b.children[4]].forEach((w, k) => { w.rotation.x = 0.1; w.position.y = 1.0; });
+    a.g.position.set(a.x, 0, a.z); a.sh.position.set(a.x, 0.04, a.z); a.sh.scale.setScalar(1);
+  });
+  // the camera: low orbit round the winners -> long flight to the big screen -> slow push-in on the stats
+  const J = JUMBO, s = J.g.scale.x, tf = Math.tan(cam.fov * Math.PI / 360), asp = cam.aspect;
+  const D = Math.max(17 * s * 0.5 / (tf * asp), 14.875 * s * 0.5 / tf) * 1.18 * 1.0, jy = J.g.position.y, jz = J.g.position.z + 0.05 * s;
+  const a0 = Math.PI * 0.5 + T * 0.32, r0 = lerp(26, 17, clamp(T / 4.4, 0, 1)), A = new THREE.Vector3(Math.cos(a0) * r0, lerp(2.6, 8, clamp(T / 4.4, 0, 1)), Math.sin(a0) * r0 * 0.9);
+  const Fp = new THREE.Vector3(Math.sin(T * 0.3) * 1.5, jy + 0.5, jz + D * (1 - 0.07 * clamp((T - 9.5) / 8, 0, 1)));
+  const Lk = new THREE.Vector3(0, 3.6, 0), look = new THREE.Vector3(); let pos = new THREE.Vector3();
+  if (T < 4.4) { pos.copy(A); look.copy(Lk); }
+  else if (T < 9.6) {
+    const u = ease(clamp((T - 4.4) / 5.2, 0, 1)), a1 = new THREE.Vector3(Math.cos(Math.PI * 0.5 + 4.4 * 0.32) * 17, 8, Math.sin(Math.PI * 0.5 + 4.4 * 0.32) * 17 * 0.9);
+    const c = new THREE.Vector3(-18, 70, -50), v1 = a1.clone().lerp(c, u), v2 = c.clone().lerp(Fp, u); pos.copy(v1.lerp(v2, u));
+    look.set(0, lerp(3.6, jy, ease(clamp(u * 1.3, 0, 1))), lerp(0, jz, ease(clamp(u * 1.3, 0, 1))));
+  } else { pos.copy(Fp); look.set(0, jy, jz); }
+  if (T < 4.4 || T >= 9.6) { /* direct */ }
+  cam.position.copy(pos); cam.lookAt(look);
+  const bn = document.getElementById('ovB'); if (bn) bn.style.opacity = (clamp(T / 0.3, 0, 1) * (1 - clamp((T - 3.6) / 0.6, 0, 1))).toFixed(2);
+  if (T > 8.4) { ovDraw(T); } else if (T > 0.1 && (T * 12 | 0) !== ((T - rdt) * 12 | 0)) ovDraw(T);
+  if (T > 13.5 && !OV.btn) { OV.btn = true; const b = document.getElementById('ovBtn'); b.style.opacity = 1; b.style.pointerEvents = 'auto'; }
+}
+function gameOverCheck() { if (qOver && quarter >= 4 && !gFinal) { sbAdvance(); startGameOver(); return true; } return false; }
 
 (function loop(t) {
   const rdt = Math.min((t - last) / 1000 || 0, 0.05); last = t; sbStep(rdt); slowT = Math.max(0, slowT - rdt);
@@ -3427,6 +3744,9 @@ function stCam(rdt) {
   let ix = joy.x + (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
   let iy = joy.y + (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
   let m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; m = 1; }
+  if (play === 'over') {
+    overStep(rdt); postStep(); trailStep(rdt); fxStep(rdt, rdt); tdStep(rdt, rdt); stadiumStep(rdt); renderer.render(scene, camera); requestAnimationFrame(loop); return;
+  }
   if (play === 'st') {   // special teams has its own little world
     stStep(dt, rdt, ix, iy, m); postStep(); trailStep(dt); fxStep(dt, rdt); tdStep(dt, rdt); stCam(rdt);
     shk *= Math.exp(-rdt * 7); if (shk > 0.01) { camera.position.x += (Math.random() - 0.5) * shk * 1.6; camera.position.y += (Math.random() - 0.5) * shk * 1.2; }
