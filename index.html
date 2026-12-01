@@ -368,7 +368,7 @@ const GW = 16, GH = 19, HX = 6, GROUND = 17;
 
 const PAL = {
   g: '#a9aeb7', h: '#d4d8de',                 // helmet / highlight
-  n: '#1a2860',                                // ear dot, dark detail
+  e: '#1a2860',                                // ear dot, dark detail
   s: '#d9a678', S: '#a8724a',                  // skin / skin shade
   j: '#2f5db5', J: '#4a7fe0', D: '#22478f',   // jersey / light / dark
   w: '#f2f5fa',                                // white number patch
@@ -390,7 +390,7 @@ function paste(g, art, x0, y0) {
 // ---------------------------------------------------------------- parts (all facing right)
 const HEAD = [          // 5 x 4 : silver helmet, ear dot, face + mask at the front
   '.hgg.',
-  'gngg.',
+  'gegg.',
   'gggsg',
   '.ggs.',
 ];
@@ -427,6 +427,21 @@ const ARM = {
   mid:    { sleeve: [[0, 0], [1, 0], [0, 1], [1, 1]], skin: [[1, 2], [2, 2], [1, 3], [2, 3]], hand: [] },
   // sprint arms: same 2x2 sleeve + 2-wide forearm as the idle arm, so they read as clearly
   tuck:   { sleeve: [[0, 0], [1, 0], [0, 1], [1, 1], [1, 2]], skin: [[2, 2], [3, 2]], hand: [] },   // carrying: upper arm at the ribs, forearm across the ball
+  waitN: { sleeve: [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2], [3, 2]], skin: [[4, 2], [5, 2], [6, 2]], hand: [] },   // QB waiting for the snap: upper arm angles down to the elbow, forearm reaches out
+  waitF: { sleeve: [[2, 0], [3, 0], [3, 1], [4, 1], [5, 1]], skin: [[6, 1], [7, 1], [8, 1], [9, 1]], hand: [] },
+  // lineman fighting poses: hands punched out at the chest (extended / drawn back), and the DL's swim / rip arms
+  wrN: { sleeve: [[0, 0], [1, 0], [1, 1]], skin: [[2, 2], [3, 2], [3, 3]], hand: [] },   // WR stance: elbows bent, hands hanging out in front of the hips
+  wrF: { sleeve: [[2, 0], [3, 0], [3, 1]], skin: [[4, 2], [5, 2], [5, 3]], hand: [] },
+  wrN: { sleeve: [[0, 0], [1, 0], [1, 1], [1, 2]], skin: [[1, 3], [2, 3], [2, 4]], hand: [] },   // WR: arm relaxed, hand resting just above the thigh
+  wrF: { sleeve: [[2, 0], [3, 0], [3, 1], [3, 2]], skin: [[4, 3], [5, 3], [5, 4]], hand: [] },
+  upN: { sleeve: [[0, 0], [1, -1]], skin: [[2, -2], [2, -3], [3, -4], [3, -5]], hand: [] },   // catching: arms reach up and out for the ball
+  upF: { sleeve: [[2, 0], [3, -1]], skin: [[4, -2], [4, -3], [5, -4], [5, -5]], hand: [] },
+  blkA: { sleeve: [[0, 0], [1, 0], [2, 0]], skin: [[3, 0], [4, 0], [5, 0]], hand: [] },
+  blkB: { sleeve: [[0, 0], [1, 0], [1, 1]], skin: [[2, 1], [3, 1], [3, 0], [4, 0]], hand: [] },
+  blkFA: { sleeve: [[2, 0], [3, 0]], skin: [[4, -1], [5, -1], [6, -1], [7, -1]], hand: [] },
+  blkFB: { sleeve: [[2, 0], [3, 0]], skin: [[4, 0], [5, 0], [6, -1], [7, -1]], hand: [] },
+  swimU: { sleeve: [[0, 0], [1, 0], [1, -1], [2, -1]], skin: [[2, -2], [3, -2], [3, -3], [4, -3]], hand: [] },   // arm swung up and over the blocker
+  swimD: { sleeve: [[0, 0], [1, 0], [1, 1]], skin: [[2, 1], [3, 1], [3, 2], [4, 2]], hand: [] },               // other arm clubs down
   cock: { sleeve: [[0, 0], [-1, 0], [-2, 0]], skin: [[-3, 0], [-3, -1]], hand: [] },    // passing arm: upper arm back at shoulder height, forearm up, hand on the ball behind the head
   lead: { sleeve: [[4, 0], [5, 0]], skin: [[6, 0], [7, 0]], hand: [] },                  // off arm reaches forward at the target
   rel:  { sleeve: [[0, 0], [1, 0]], skin: [[2, 0], [3, 0], [4, 0], [4, -1]], hand: [] },   // throw: arm out in front at the release
@@ -443,6 +458,8 @@ const LEGP = {   // 12 wide x 5 tall; row 0 is the hip row (blank here), rows 1-
   F:  ['............', '......pp....', '.......pp...', '........pp..', '........kkk.'],   // leg reaches forward
   Bk: ['............', '...pp.......', '..pp........', '.pp.........', '.kkk........'],   // leg trails behind, toe down
   V:  ['............', '.....pp.....', '.....pp.....', '.....pp.....', '.....kkk....'],   // straight under the hip
+  standL:  ['............', '......pp....', '.......pp...', '.......kkk..', '............'],   // near foot picked up (stepping in place)
+  standBL: ['............', '...PP.......', '..PP........', '..KKK.......', '............'],   // far foot picked up
   Lb: ['............', '....pp......', '...ppp......', '.kkpp.......', '............'],   // heel kicked up behind
 };
 
@@ -532,10 +549,96 @@ function buildFrames(withBall) {
     throwI.push(frame({ ball: null, tl: 1, lean: 0, legNear: 'stand', legFar: 'standB', armNear: an, armFar: af }));
     for (let n = 0; n < 16; n++) { const i = n % 8; throwR[st].push(frame({ ball: null, lean: 1, tl: 1, narrow: true, bob: bobs[i], legNear: seq[i], legFar: seq[(i + 4) % 8], armNear: an, armFar: af })); }
   });
-  return { idle, run, brake, launch, aimIdle, aimRun, throwI, throwR };
+  const qbIdle = idleSeq.map(f => frame({ ball: null, headDy: f.headDy, torsoDy: f.tDy, lean: 0, legNear: 'stand', legFar: 'standB', armNear: 'waitN', armFar: 'waitF' }));   // ready for the snap
+  // line play (no ball): blk = blocker shuffling his feet with hands punching, drive = DL grinding into him, rush = DL swimming around him
+  const blk = [], drive = [], rush = [];
+  const lp = [['stand', 'standB'], ['standL', 'standB'], ['stand', 'standB'], ['stand', 'standBL']];   // wide base: feet planted, then each foot lifts and sets down in turn
+  for (let i = 0; i < 4; i++) {
+    blk.push(frame({ ball: null, bob: 1, lean: 0, tl: 1, headDx: 1, headDy: 0, legNear: lp[i][0], legFar: lp[i][1], armNear: i % 2 ? 'blkB' : 'blkA', armFar: i % 2 ? 'blkFB' : 'blkFA' }));
+    drive.push(frame({ ball: null, bob: 1, lean: 1, tl: 1, narrow: true, headDx: 1, headDy: 0, legNear: lp[i][0], legFar: lp[i][1], armNear: i % 2 ? 'blkA' : 'blkB', armFar: i % 2 ? 'blkFB' : 'blkFA' }));
+  }
+  const blkS = [];   // sliding to cut off a rusher: leaning further in, arms fully extended
+  for (let i = 0; i < 4; i++) blkS.push(frame({ ball: null, bob: 1, lean: 0, tl: 2, headDx: 1, headDy: 0, legNear: lp[i][0], legFar: lp[i][1], armNear: 'blkA', armFar: 'blkFA' }));
+  for (let n = 0; n < 16; n++) {
+    const i = n % 8, up = n % 8 < 4;
+    rush.push(frame({ ball: null, lean: 1, tl: 1, narrow: true, headDx: 1, headDy: 0, bob: bobs[i], legNear: seq[i], legFar: seq[(i + 4) % 8], armNear: up ? 'swimU' : 'swimD', armFar: up ? 'blkFA' : 'swimU' }));
+  }
+  const catchF = frame({ ball: null, lean: 1, tl: 0, narrow: true, headDx: 1, headDy: -1, bob: -1, legNear: 'R6', legFar: 'R3', armNear: 'upN', armFar: 'upF' });   // WR leaping, hands up
+  return { idle, run, brake, launch, aimIdle, aimRun, throwI, throwR, qbIdle, blk, blkS, drive, rush, catchF };
+}
+// ---------------------------------------------------------------- offensive lineman: 3-point stance (facing right, one hand down)
+const OL_A = [
+  '................', '................', '................',
+  '...........hgg..',
+  '..........gegg..',
+  '...jj.....gggsg.',
+  '..pjjJJJJJJggs..',
+  '.ppjjjwwjjj.....',
+  '.Ppppjjjjjj.....',
+  '.PpppDDDDDD.....',
+  '..ppppp.jj......',
+  '....pppp.ss.....',
+  '....Ppp...ss....',
+  '...kkkk...sS....',
+];
+const OL_B = [
+  '................', '................', '................',
+  '................',
+  '...........hgg..',
+  '...jj.....gegg..',
+  '..pjjJJJJJgggsg.',
+  '.ppjjjwwjjjggs..',
+  '.Ppppjjjjjj.....',
+  '.PpppDDDDDD.....',
+  '..ppppp.jj......',
+  '....pppp.ss.....',
+  '....Ppp...ss....',
+  '...kkkk...sS....',
+];   // breathing frame: head dips a pixel
+function buildOL() { const pad = ['................', '................', '................', '................']; return [OL_A, OL_B].map(g => pad.concat(g, ['................'])); }
+const OL_HX = 7;
+
+// tackle: lying / diving figures (facing right: head on the right), 4 rows each, sitting on the ground line
+const QB_LIE = ['..........hgg...', 'kk.ppjjjjjgggsg.', '.kkpppjwwjjJggs.', '...PpppDDDD.....'];
+const DL_LIE = ['.........hgg....', '.kk.ppjjjjgggg..', 'kkpppjwwjjJgggss', '..PpppDDDDDDss..'];
+const DL_DIVE = ['.........hgg....', '.kk.ppjjjjgggsg.', 'kk.ppjwwjjjJgss.', '.PppjjDDDDD.ss..'];
+function buildLie() { const pad = n => Array(n).fill('................'); return [QB_LIE, DL_LIE, DL_DIVE].map(a => pad(14).concat(a, pad(1))); }
+// wide receiver: the player's own sprint pose frozen at the start of a run (staggered feet, knees bent, arms cocked, weight forward), with a slow breath
+function buildWR() {
+  const str = g => g.map(rw => (rw.join ? rw.join('') : rw));
+  return [0, 1].map(i => str(frame({ ball: null, lean: 1, tl: 0, narrow: true, headDx: 1, headDy: i ? -1 : 0, torsoDy: i ? 1 : 0, bob: -1, legNear: 'R0', legFar: 'R3', armNear: 'wrN', armFar: 'wrF' })));
+}
+// defensive back: low backpedal-ready stance, knees bent, feet staggered, torso leaning in, hands out in front and low; idle = rocking weight from foot to foot
+function buildDB() {
+  const str = g => g.map(rw => (rw.join ? rw.join('') : rw));
+  const lp = [['stand', 'standB'], ['stand', 'standB'], ['standL', 'standB'], ['stand', 'standB'], ['stand', 'standB'], ['stand', 'standBL']];   // arms rest on the thighs; he breathes and shifts his weight now and then
+  const br = [0, 1, 1, 0, 0, 1];
+  const fwd = g => g.map((r, y) => { if (y < 13) return r; const o = r.split('').map(c => 'pPKk'.includes(c) ? '.' : c); for (let x = 0; x < 14; x++) if ('pPKk'.includes(r[x])) o[x + 1] = r[x]; return o.join(''); });   // legs sit one pixel further forward under the body
+  return lp.map((l, i) => fwd(str(frame({ ball: null, bob: 1, lean: 0, tl: 2, headDx: 1, headDy: br[i] ? 1 : 0, torsoDy: br[i], legNear: l[0], legFar: l[1], armNear: 'wrN', armFar: 'wrF' }))));
+}
+// rotate a pixel grid about a pivot (CW, screen coords) into a W x H grid, nearest-neighbour; used for the airborne tackle poses
+function rot(g, deg, spx, spy, W, H, dpx, dpy) {
+  const a = deg * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), out = [];
+  for (let y = 0; y < H; y++) { let row = ''; for (let x = 0; x < W; x++) {
+    const dx = x - dpx, dy = y - dpy, sx = Math.round(spx + dx * c + dy * sn), sy = Math.round(spy - dx * sn + dy * c);
+    row += (sy >= 0 && sy < g.length && sx >= 0 && sx < g[0].length) ? g[sy][sx] : '.';
+  } out.push(row); }
+  return out;
+}
+const TW = 27, TH = 26, TPX = 13, TPY = 15;
+function buildTackle() {
+  const m = g => g.map(r => [...r].reverse().join(''));
+  const str = g => g.map(r => (r.join ? r.join('') : r));
+  // QB: braced, hit square, bent backward, thrown off his feet (frames face left; he is driven to the right)
+  const jolt = m(str(frame({ ball: null, lean: 0, tl: -2, headDy: -1, headDx: -1, legNear: 'stand', legFar: 'standB', armNear: 'rC', armFar: 'back' })));
+  const qb = { jolt, air: [28, 66, 104].map(d => rot(jolt, d, 9, 12, TW, TH, TPX, TPY)) };
+  // DL: explodes out of his run, hands reaching, then launches into a dive
+  const lunge = str(frame({ ball: null, lean: 1, tl: 2, narrow: true, headDx: 1, headDy: 1, legNear: 'R3', legFar: 'R6', armNear: 'fwdHi', armFar: 'fwd' }));
+  const dl = { lunge, dive: [34, 72].map(d => rot(lunge, d, 6, 12, TW, TH, TPX, TPY)) };
+  return { qb, dl, TW, TH, TPX, TPY };
 }
 function mirror(g) { return g.map(r => [...r].reverse()); }
-return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
+return { buildDB, buildWR, buildTackle, buildLie, buildOL, OL_HX, buildFrames, mirror, PAL, GW, GH, HX, GROUND };
 
 })();
 
@@ -546,6 +649,26 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
   const world = document.createElement('canvas');
   world.width = WW; world.height = WH;
   const WB = buildWorld();
+  // colour grade only: richer saturation (pixels, shapes and textures are untouched)
+  const SAT = 1.04, LIFT = -0.035;
+  function vib(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, dl = mx - mn;
+    if (dl < 1e-4) return [r * 255, g * 255, b * 255];
+    let s = dl / (1 - Math.abs(2 * l - 1)), h;
+    if (mx === r) h = ((g - b) / dl + 6) % 6; else if (mx === g) h = (b - r) / dl + 2; else h = (r - g) / dl + 4;
+    s = Math.min(1, s * SAT);
+    const l2 = Math.min(0.97, Math.max(0, l + (l > 0.12 && l < 0.88 ? LIFT : 0)));
+    const c = (1 - Math.abs(2 * l2 - 1)) * s, x = c * (1 - Math.abs(h % 2 - 1)), m = l2 - c / 2;
+    const [rr, gg, bb] = h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+    return [(rr + m) * 255, (gg + m) * 255, (bb + m) * 255];
+  }
+  { const cache = new Map();
+    for (let i = 0; i < WB.length; i++) {
+      const v = WB[i], a = v >>> 24; let o = cache.get(v);
+      if (o === undefined) { const q = vib(v & 255, (v >>> 8) & 255, (v >>> 16) & 255); o = ((a << 24) | (Math.round(q[2]) << 16) | (Math.round(q[1]) << 8) | Math.round(q[0])) >>> 0; cache.set(v, o); }
+      WB[i] = o;
+    } }
   world.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(WB.buffer.slice(0)), WW, WH), 0, 0);
   // goalpost layers drawn after the player: the yellow pole + neck always, the blue pad only while the player is behind it
   const mkLayer = tag => {
@@ -584,13 +707,14 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
   /* ---------- the player: sprite atlas (right + mirrored left) ---------- */
   const SW = SPRITE.GW, SH = SPRITE.GH, HXR = SPRITE.HX, HXL = SPRITE.GW - 1 - SPRITE.HX;   // anchor column for each facing
   const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-  const PALRGB = {}; for (const c in SPRITE.PAL) PALRGB[c] = rgb(SPRITE.PAL[c]);
-  function toCanvas(grid) {
+  const PALRGB = {}; for (const c in SPRITE.PAL) PALRGB[c] = vib(...rgb(SPRITE.PAL[c])).map(Math.round);
+  function toCanvas(grid, pal) {
+    pal = pal || PALRGB;
     const c = document.createElement('canvas'); c.width = SW; c.height = SH;
     const x = c.getContext('2d'), id = x.createImageData(SW, SH);
     for (let y = 0; y < SH; y++) for (let i = 0; i < SW; i++) {
       const ch2 = grid[y][i]; if (ch2 === '.') continue;
-      const p = PALRGB[ch2], o = (y * SW + i) * 4; id.data[o] = p[0]; id.data[o + 1] = p[1]; id.data[o + 2] = p[2]; id.data[o + 3] = 255;
+      const p = pal[ch2], o = (y * SW + i) * 4; id.data[o] = p[0]; id.data[o + 1] = p[1]; id.data[o + 2] = p[2]; id.data[o + 3] = 255;
     }
     x.putImageData(id, 0, 0); return c;
   }
@@ -598,12 +722,54 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
   const ATLAS = {};
   for (const [dir, mir] of [['R', false], ['L', true]]) {
     const m = g => toCanvas(mir ? SPRITE.mirror(g) : g);
-    const pack = f => ({ idle: f.idle.map(m), run: f.run.map(m), brake: m(f.brake), launch: m(f.launch), aimIdle: f.aimIdle.map(m), aimRun: f.aimRun.map(m), throwI: f.throwI.map(m), throwR: f.throwR.map(a => a.map(m)) });
+    const pack = f => ({ idle: f.idle.map(m), run: f.run.map(m), brake: m(f.brake), launch: m(f.launch), aimIdle: f.aimIdle.map(m), aimRun: f.aimRun.map(m), throwI: f.throwI.map(m), qbIdle: f.qbIdle.map(m), catchF: m(f.catchF), throwR: f.throwR.map(a => a.map(m)) });
     ATLAS[dir] = pack(F); ATLAS[dir + 'B'] = pack(FB);
   }
 
-  const P = { x: OX + 600, y: 126, vx: 0, vy: 0, face: 1, ball: true, state: 'idle', t: 0, phase: 0, brakeT: 0, launchT: 0, aim: 0, aimA: 0, throwT: -1 };
-  const MAXV = 60, VSQ = 0.8;             // top speed (art px / s); vertical is a touch slower (the camera is tilted)
+  const P = { canPass: true, x: OX + 600, y: 126, vx: 0, vy: 0, face: -1, ball: false, state: 'idle', t: 0, phase: 0, brakeT: 0, launchT: 0, aim: 0, aimA: 0, throwT: -1, bullet: false };
+  // offensive lineman: 3-point stance, lined up in front of the QB
+  const OLA = SPRITE.buildOL().map(g => toCanvas(SPRITE.mirror(g))), OLH = { x: P.x - 28, y: P.y, t: 0, snapT: -1 };   // faces left, with the QB behind him
+  // defensive lineman: same stance, red jersey / charcoal pants / dark helmet, lined up across from the OL and facing him
+  const DLPAL = Object.assign({}, PALRGB); for (const [k, h] of Object.entries({ j: '#b8382e', J: '#da5a4c', D: '#8e2820', g: '#3b3f4d', h: '#5a5f70', p: '#4a4f5e', P: '#383c49', c: '#f0c040', w: '#f2f5fa' })) DLPAL[k] = vib(...rgb(h)).map(Math.round);
+  const DLA = SPRITE.buildOL().map(g => toCanvas(g, DLPAL)), DLH = { x: OLH.x - 19, y: OLH.y, t: 0.4, ph: 0, go: -1, mode: 'drive', mt: 0.5, vy: 0, hist: [], winT: 0, win: 3, face: 1, tk: -1, tdir: 1 }; OLH.ph = 0; OLH.vy = 0; P.down = -1;   // unmirrored: faces right, toward the OL
+  const DLDRV = F.drive.map(g => toCanvas(g, DLPAL)), DLRSH = F.rush.map(g => toCanvas(g, DLPAL)), OLBLK = F.blk.map(g => toCanvas(SPRITE.mirror(g))), OLBLKS = F.blkS.map(g => toCanvas(SPRITE.mirror(g)));   // line play once the ball is snapped
+  const LIE = SPRITE.buildLie(), QBLIE = [LIE[0], SPRITE.mirror(LIE[0])].map(g => toCanvas(g)), DLLIE = [LIE[1], SPRITE.mirror(LIE[1])].map(g => toCanvas(g, DLPAL)), DLDIVE = [LIE[2], SPRITE.mirror(LIE[2])].map(g => toCanvas(g, DLPAL));   // [facing right, facing left]
+  const TK = SPRITE.buildTackle(), mg = g => SPRITE.mirror(g).map(r => r.join('')), gcv = (g, pal) => { const w = g[0].length, h = g.length, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), id = x.createImageData(w, h), pp = pal || PALRGB;
+    for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) { const ch2 = g[y][i]; if (ch2 === '.') continue; const p = pp[ch2], o = (y * w + i) * 4; id.data[o] = p[0]; id.data[o + 1] = p[1]; id.data[o + 2] = p[2]; id.data[o + 3] = 255; } x.putImageData(id, 0, 0); return c; };
+  // tackle animation art: [driven right, driven left]
+  const QBJ = [gcv(TK.qb.jolt), gcv(mg(TK.qb.jolt))], QBAIR = TK.qb.air.map(g => [gcv(g), gcv(mg(g))]);
+  const DLLUNGE = [gcv(TK.dl.lunge, DLPAL), gcv(mg(TK.dl.lunge), DLPAL)], DLDV = TK.dl.dive.map(g => [gcv(g, DLPAL), gcv(mg(g), DLPAL)]);
+  const WRLUNGE = [gcv(TK.dl.lunge), gcv(mg(TK.dl.lunge))], WRDV = TK.dl.dive.map(g => [gcv(g), gcv(mg(g))]), WRDIVE = [LIE[2], SPRITE.mirror(LIE[2])].map(g => toCanvas(g)), WRLIE = [LIE[1], SPRITE.mirror(LIE[1])].map(g => toCanvas(g));   // the diving catch reuses the lunge-and-dive art in the player's own colours
+  const DLIDLE = [toCanvas(F.idle[0], DLPAL), toCanvas(SPRITE.mirror(F.idle[0]), DLPAL)];   // a linemen standing up after the whistle keeps his own colours
+  const DLRUN = [F.run.map(g => toCanvas(g, DLPAL)), F.run.map(g => toCanvas(SPRITE.mirror(g), DLPAL))];   // chasing the QB once he's free
+  const P0 = { x: P.x, y: P.y }, OL0 = { x: OLH.x, y: OLH.y }, DL0 = { x: DLH.x, y: DLH.y };
+  const V = { dt: [0.7, 0.1, 0.4, 0.9], dph: [0.6, 2.1, 1.4, 2.8], dmt: [0.3, 0.9, 0.5, 1.1], drko: [0.65, 0.2, 0.9, 0.4], t: [0.35, 0.7, 0.15, 0.55], ph: [0.9, 1.7, 2.6, 0.3], lag: [0.3, 0.12, 0.38, 0.2], spd: [0.9, 1.1, 0.86, 1.06], rko: [0.8, 0.45, 0.2, 0.6] };   // every lineman gets his own rhythm so no two move in step
+  const arc = sd => sd * sd * 1.8;                                   // the outside men set back a little: the line bows around the QB
+  const mkDL = (sd, i) => ({ x: DL0.x + arc(sd) / 2, x0: DL0.x + arc(sd) / 2, y: DL0.y + sd * 10, y0: DL0.y + sd * 10, t: V.dt[i], ph: V.dph[i], rko: V.drko[i], mode: 'drive', mt: V.dmt[i], vy: 0, dir: 1, hist: [], face: 1, mv: false });   // a lineman across from each guard
+  const GUARDS0 = 0;
+  const GUARDS = [-2, -1, 1, 2].map((sd, i) => ({ x: OL0.x + arc(sd), y: OL0.y + sd * 10, sd, i, t: V.t[i], snapT: -1, ph: V.ph[i], vy: 0, lag: V.lag[i], spd: V.spd[i], rko: V.rko[i], dl: mkDL(sd, i), rdl: 0.2 + i * 0.12, rt: 0 }));   // a guard on each side of the centre; whoever has no man slides over to help
+  // wide receiver: split out wide at the top of the screen, in his stance (faces left, downfield, like the QB)
+  const WRA = SPRITE.buildWR().map(g => toCanvas(SPRITE.mirror(g))), WRH = { x: OL0.x + 4, y: 52, t: 0, st: 'stance', x0: 0, vx: 0, vy: 0, ph: 0, face: -1, tx: 0, ty: 0, ct: 0, rt: 0 }, WR0 = { x: WRH.x, y: WRH.y }, QBH = { on: false, x: 0, y: 0, face: -1, t: 0 };   // QBH: the QB left standing once control moves to the receiver
+  const DBA = SPRITE.buildDB().map(g => toCanvas(g, DLPAL)), DBH = { x: WR0.x - 17, y: WR0.y, t: 0.3, mode: 'idle', vx: 0, vy: 0, ph: 0, face: 1, hist: [], clk: 0, tk: -1, tdir: 1, hit: false, kind: 'wrap', react: 0.25, lag: 0.26, cush: 23, spd: 57 }, DB0 = { x: DBH.x, y: DBH.y };
+  const rollDB = () => { DBH.react = 0.18 + Math.random() * 0.12; DBH.lag = 0.22 + Math.random() * 0.08; DBH.cush = 21 + Math.random() * 4; DBH.spd = 54 + Math.random() * 6; };   // no two plays quite alike: how fast he reads, how far he's off, how quick he is
+
+  let TKR = DLH;                                                   // whoever is making the tackle right now (the lineman or the defensive back)
+  const stepTk = (e, dt) => {                                      // dives through him in the direction he was running at him; the carrier is driven back the same way
+    e.tk += dt;
+    if (e.kind === 'wrap') {                                       // wrap-up: steps in, locks his arms around the carrier's waist and drives him back, both going down together
+      if (e.tk < 0.12) e.x += e.tdir * 28 * dt; else if (e.tk < 0.7) e.x = P.x - e.tdir * 7;
+      e.y += (P.y - e.y) * Math.min(1, 10 * dt);
+      if (!e.hit && e.tk >= 0.12) { e.hit = true; P.down = 0; P.tvx = e.tdir * 44; }
+    } else {
+      e.x += e.tdir * Math.max(0, 28 * (1 - e.tk / 0.55)) * dt; e.y += (P.y - e.y) * Math.min(1, 8 * dt);
+      if (!e.hit && e.tk >= 0.12) { e.hit = true; P.down = 0; P.tvx = e.tdir * 78; }
+    }
+    if (P.down >= 0) P.down += dt;
+    if (e.tk >= 1.8 && ((WRH.st === 'run' && WRH.rt > 1.5) || WRH.st === 'done' || WRH.st === 'gone' || WRH.st === 'stance' || e.tk >= 6)) resetPlay();   // let the route play out before the reset
+  };
+  const startTk = (e) => { const dx = P.x - e.x; e.mode = 'tackle'; e.tk = 0; e.tdir = dx >= 0 ? 1 : -1; e.hit = false; e.kind = Math.hypot(P.vx, P.vy / VSQ) < 6 ? 'dive' : 'wrap'; TKR = e; };   // standing still: flying dive; moving: wrap-up
+  const DBRUN = [F.run.map(g => toCanvas(g, DLPAL)), F.run.map(g => toCanvas(SPRITE.mirror(g), DLPAL))];   // defensive back: lined up in front of the receiver, facing him (unmirrored = faces right)
+  const MAXV = 48, VSQ = 0.8;             // top speed (art px / s); vertical is a touch slower (the camera is tilted)
   let jx = 0, jy = 0;                     // joystick vector, length 0..1
 
 
@@ -621,6 +787,7 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
     ".kkk."
   ];
   const PYL_COL = { k: [20, 19, 11], H: [255, 166, 58], O: [242, 134, 32], o: [200, 100, 0], W: [236, 232, 220] };
+  for (const k in PYL_COL) PYL_COL[k] = vib(...PYL_COL[k]).map(Math.round);
   const PL = 10, PHALF = Math.PI / 2, RP = 3.2, RB = 2.4;
   const PYL = PYL_SPAWN.map(s => ({ x: s.x, y: s.y, vx: 0, vy: 0, z: 0, vz: 0, th: 0, om: 0, lx: 1, ly: 0, sp: 0 }));
   const pyCan = document.createElement('canvas'); pyCan.width = 32; pyCan.height = 32;
@@ -724,6 +891,8 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
 
   /* ---------- the football in play: spiral flight along the shown arc, then unpredictable bounces ---------- */
   const BALL = { s: 'carried', x: 0, y: 0, z: 0, gx: 0, gy: 0, vz: 0, t: 0, T: 1, g: null, spin: 0, ang: 0, av: 0, bounces: 0, free: 0 };
+  // the ball starts on the ground under the lineman's hand (he is holding it, ready to snap)
+  Object.assign(BALL, { s: 'ground', x: OLH.x - 5, y: OLH.y - 1, z: 0, gx: 0, gy: 0, vz: 0, ang: 0, spin: 0, av: 0, free: 1 });
   // hand-drawn football, 4 axes (horizontal, down-right, vertical, down-left) x 4 spin states (laces up, side, laces flipped, side)
   const BH = [['.lnl.', 'nyyyn', '.YYY.'], ['.lll.', 'nyyyn', '.YYY.']];                 // same size and look as the ball he holds
   const BV = [['.y.', 'lnY', 'nyY', 'lnY', '.y.'], ['.y.', 'lnY', 'lyY', 'lnY', '.y.']];
@@ -743,11 +912,19 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
     g.forEach((row, j) => [...row].forEach((ch2, i) => { if (ch2 === '.') return; const p = PALRGB[ch2], o = ((oy + j) * 9 + ox + i) * 4; id.data[o] = p[0]; id.data[o + 1] = p[1]; id.data[o + 2] = p[2]; id.data[o + 3] = 255; }));
     x.putImageData(id, 0, 0); return (bcache[key] = c);
   }
+  function snapReady() {
+    return !P.ball && BALL.s === 'ground' && BALL.free > 0.5 && Math.hypot(BALL.x - (OLH.x - 5), BALL.y - (OLH.y - 1)) < 3 && Math.hypot(P.x - OLH.x, P.y - OLH.y) < 70;
+  }
+  function startSnap() {
+    const B = BALL; B.s = 'snap'; B.t = 0; B.sx = B.x; B.sy = B.y; B.free = 0; B.z = 0; OLH.snapT = 0; WRH.st = 'stem'; WRH.rt = 0; WRH.x0 = WRH.x; DLH.go = 0; DLH.win = 1e9; DLH.winT = 0; P.aim = 0; P.hiked = true;
+  }
   function throwBall() {
     const G = aimGeom(P.x, P.y); const B = BALL;
-    B.s = 'air'; B.t = 0; B.T = Math.min(2.0, Math.max(0.9, 0.8 + G.len * 0.0068)); B.G = G; B.bounces = 0; B.spin = 0; B.free = 0;
+    B.s = 'air'; B.t = 0; B.T = P.bullet ? Math.min(1.7, Math.max(0.4, 0.22 + G.len * 0.0048)) : Math.min(2.4, Math.max(0.9, 0.8 + G.len * 0.0068));
+    B.bullet = P.bullet; B.G = G; B.bounces = 0; B.spin = 0; B.free = 0;
     B.x = G.sx; B.y = G.py; B.z = G.py - G.sy; B.ang = Math.atan2(G.ey - G.sy, G.ex - G.sx);
     P.ball = false; P.aim = 0; P.sA = 0; P.throwT = 0;
+    if (WRH.st === 'stem' || WRH.st === 'slant' || WRH.st === 'run') { WRH.st = 'track'; WRH.tx = G.ex; WRH.ty = G.ey; }   // the receiver adjusts to the ball
   }
   // goalpost collisions: the yellow poles / crossbar (found in the same ownership map used for drawing) and the blue pads
   const OWN = GOAL_OWN.own;
@@ -802,6 +979,14 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
   }
   function ballStep(dt) {
     const B = BALL; if (B.s === 'carried') return;
+    if (B.s === 'snap') {                                                // centre -> between his legs -> back into the QB's hands
+      B.t += dt / 0.3; const t = Math.min(1, B.t);
+      const ex = P.x + (P.face > 0 ? 6 : -6), ey = P.y - 0.5, ez = 8;     // the QB's hands (tracked live, so he can shuffle)
+      B.x = B.sx + (ex - B.sx) * t; B.y = B.sy + (ey - B.sy) * t; B.z = ez * Math.pow(t, 2.3) + 1.2 * Math.sin(Math.PI * Math.min(1, t * 1.6));
+      B.ang = 0; B.spin += dt * 40; B.gx = B.gy = 0; B.vz = 0;
+      if (t >= 1) { B.s = 'carried'; P.ball = true; B.z = 0; }
+      return;
+    }
     if (B.s === 'air') {
       const x0 = B.x, y0 = B.y, z0 = B.z;
       B.t += dt / B.T; const t = Math.min(1, B.t), G = B.G;
@@ -810,7 +995,7 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
       const vxs = (G.ex - G.sx) / B.T, vys = (G.ey - G.py) / B.T, vzs = (-(G.py - G.sy) + 4 * G.peak * (1 - 2 * t)) / B.T;
       B.x = gx; B.y = gy; B.z = Math.max(0, z); B.ang = Math.atan2(vys - vzs, vxs);   // screen heading (up is negative)
       if (postCollide(B, x0, y0, z0, vxs, vys, vzs)) return;
-      if (B.t >= 1) { B.s = 'bounce'; B.gx = vxs; B.gy = vys; B.vz = vzs; B.free = 1; B.av = 0; B.land = true; }
+      if (B.t >= 1) { B.s = 'bounce'; B.gx = vxs; B.gy = vys; B.vz = vzs; if (B.bullet) { B.gx *= 0.4; B.gy *= 0.4; B.vz = Math.min(B.vz, -80); } B.free = 1; B.av = 0; B.land = true; }
       return;
     }
     // bounce / roll: gravity in art px, a football bounces on its pointy ends, so each hit kicks it somewhere new
@@ -842,12 +1027,30 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
     ctx.drawImage(spr, 0, 0, 9, 9, X(B.x - 4.5), Y(B.y - B.z - 4.5), Math.round(9 * fx), Math.round(9 * fy));
   }
   // pass geometry: start at the cocked hand, land at a ground spot that is farther the more you pull back
-  const MAXD = 170, MIND = 26;
+  const MAXD = 300, MIND = 26;                                 // full pull lands ~30 yards out; with the bounce and roll it ends up ~35
   function aimGeom(px, py) {
     const D = MIND + P.sA * (MAXD - MIND), ux = Math.cos(P.sAng), uy = Math.sin(P.sAng);
     const ex = Math.min(WW - 3, Math.max(3, px + ux * D)), ey = Math.min(WH - 3, Math.max(40, py + uy * D * VSQ));
     const sx = px + 5 * P.face, sy = py - 13, len = Math.hypot(ex - sx, ey - sy);
-    return { sx, sy, ex, ey, len, peak: 12 + len * 0.28, px, py };
+    return { sx, sy, ex, ey, len, peak: P.bullet ? 3 + len * 0.05 : Math.min(34, 8 + len * 0.14), px, py };
+  }
+  function catchSwap() {                                              // the WR has the ball: control moves to him, the QB stays put
+    QBH.on = true; QBH.x = P.x; QBH.y = P.y; QBH.face = P.face; QBH.t = 0;
+    aimP.on = false; Object.assign(P, { canPass: false, down: -1, x: WRH.x, y: WRH.y, vx: WRH.vx, vy: WRH.vy, face: WRH.face, ball: true, state: 'run', phase: WRH.ph || 1, launchT: 0, brakeT: 0, aim: 0, throwT: -1, hiked: true });
+    BALL.s = 'carried'; WRH.st = 'gone';
+  }
+  function resetPlay() {
+    QBH.on = false;                                              // back to the line for the next snap
+    Object.assign(P, { canPass: true, x: P0.x, y: P0.y, vx: 0, vy: 0, face: -1, ball: false, hiked: false, state: 'idle', t: 0, phase: 0, brakeT: 0, launchT: 0, aim: 0, throwT: -1, down: -1 });
+    TKR = DLH; Object.assign(DBH, { tk: -1, hit: false, x: DB0.x, y: DB0.y, mode: 'idle', vx: 0, vy: 0, ph: 0, face: 1, hist: [], clk: 0, t: 0.3, fcd: 0 }); rollDB();
+    Object.assign(WRH, { x: WR0.x, y: WR0.y, rt: 0, face: -1, ct: 0, st: 'stance', vx: 0, vy: 0, ph: 0 });
+    for (const g of GUARDS) { g.rdl = 0.2 + Math.random() * 0.5; g.rt = 0; g.dl.rt = 0; }
+    OLH.rt = 0;
+    for (const g of GUARDS) Object.assign(g.dl, { x: g.dl.x0, y: g.dl.y0, t: V.dt[g.i], ph: V.dph[g.i], mode: 'drive', mt: V.dmt[g.i], vy: 0, hist: [], mv: false });
+    for (const g of GUARDS) Object.assign(g, { pur: false, rph: 0, mv: false, x: OL0.x + arc(g.sd), y: OL0.y + g.sd * 10, snapT: -1, ph: V.ph[g.i], vy: 0 });
+    Object.assign(OLH, { pur: false, rph: 0, x: OL0.x, y: OL0.y, t: 0, snapT: -1, ph: 0, vy: 0 });
+    Object.assign(DLH, { rel: 0, x: DL0.x, y: DL0.y, t: 0.4, ph: 0, go: -1, mode: 'drive', mt: 0.5, vy: 0, hist: [], winT: 0, tk: -1, face: 1 });
+    Object.assign(BALL, { s: 'ground', x: OLH.x - 5, y: OLH.y - 1, z: 0, gx: 0, gy: 0, vz: 0, ang: 0, spin: 0, av: 0, free: 1 });
   }
   function updatePlayer(dt) {
     if (P.aim > 0) {                                                  // ease the displayed aim so finger jitter doesn't shake the line
@@ -859,12 +1062,14 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
     const kx = (keys['arrowright'] || keys['d'] ? 1 : 0) - (keys['arrowleft'] || keys['a'] ? 1 : 0);
     const ky = (keys['arrowdown'] || keys['s'] ? 1 : 0) - (keys['arrowup'] || keys['w'] ? 1 : 0);
     if (kx || ky) { const m = Math.hypot(kx, ky); ix = kx / m; iy = ky / m; }
+    if (P.down >= 0 || DLH.tk >= 0 || DBH.tk >= 0) { ix = iy = 0; P.aim = 0; aimP.on = false; }          // tackled: no control
     const mag = Math.min(1, Math.hypot(ix, iy));
     let tx = 0, ty = 0;
     const slow = P.aim > 0 ? 0.55 : 1;                                // aiming: you can still move, but slower
     if (mag > 0.001) { tx = ix / Math.hypot(ix, iy) * MAXV * mag * slow; ty = iy / Math.hypot(ix, iy) * MAXV * mag * VSQ * slow; }
     const a = 1 - Math.exp(-(mag > 0 ? 11 : 15) * dt);            // ease into / out of a run
     P.vx += (tx - P.vx) * a; P.vy += (ty - P.vy) * a;
+    if (P.down >= 0) { P.tvx *= Math.exp(-5 * dt); P.vx = P.tvx; P.vy = 0; }                  // knocked back the way he was hit
     P.x = Math.min(WW - 14, Math.max(14, P.x + P.vx * dt));
     P.y = Math.min(WH - 5, Math.max(34, P.y + P.vy * dt));
     // the bottom of each blue goalpost pad is solid; the player can walk behind its upper part
@@ -878,12 +1083,158 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
         else { P.y = by1; if (P.vy < 0) P.vy = 0; }
       }
     }
+    for (const o of [OLH, ...GUARDS]) { const hw = o.snapT >= 0.15 ? 5 : 9, bx0 = o.x - hw, bx1 = o.x + hw, by0 = o.y - 3.5, by1 = o.y + 2.5;          // the lineman is solid
+      if (P.x > bx0 && P.x < bx1 && P.y > by0 && P.y < by1) {
+        const l = P.x - bx0, rr = bx1 - P.x, u = P.y - by0, dn = by1 - P.y, m = Math.min(l, rr, u, dn);
+        if (m === l) { P.x = bx0; if (P.vx > 0) P.vx = 0; } else if (m === rr) { P.x = bx1; if (P.vx < 0) P.vx = 0; }
+        else if (m === u) { P.y = by0; if (P.vy > 0) P.vy = 0; } else { P.y = by1; if (P.vy < 0) P.vy = 0; }
+      } }
+    if (DLH.mode !== 'tackle' && DLH.mode !== 'chase') { const hw = DLH.go >= 0.15 ? 5 : 9, bx0 = DLH.x - hw, bx1 = DLH.x + hw, by0 = DLH.y - 3.5, by1 = DLH.y + 2.5;          // so is the defensive lineman
+      if (P.x > bx0 && P.x < bx1 && P.y > by0 && P.y < by1) {
+        const l = P.x - bx0, rr = bx1 - P.x, u = P.y - by0, dn = by1 - P.y, m = Math.min(l, rr, u, dn);
+        if (m === l) { P.x = bx0; if (P.vx > 0) P.vx = 0; } else if (m === rr) { P.x = bx1; if (P.vx < 0) P.vx = 0; }
+        else if (m === u) { P.y = by0; if (P.vy > 0) P.vy = 0; } else { P.y = by1; if (P.vy < 0) P.vy = 0; }
+      } }
+    for (const g of GUARDS) { const o = g.dl; if (o.mode === 'drive' || o.mode === 'move') { const hw = DLH.go >= 0.15 ? 5 : 9, bx0 = o.x - hw, bx1 = o.x + hw, by0 = o.y - 3.5, by1 = o.y + 2.5;
+      if (P.x > bx0 && P.x < bx1 && P.y > by0 && P.y < by1) { const l = P.x - bx0, rr = bx1 - P.x, u = P.y - by0, dn = by1 - P.y, m = Math.min(l, rr, u, dn);
+        if (m === l) { P.x = bx0; if (P.vx > 0) P.vx = 0; } else if (m === rr) { P.x = bx1; if (P.vx < 0) P.vx = 0; } else if (m === u) { P.y = by0; if (P.vy > 0) P.vy = 0; } else { P.y = by1; if (P.vy < 0) P.vy = 0; } } } }
+    DLH.t += dt;
+    if (DLH.go >= 0) {                                                // the play is live: DL grinds into the OL, bursts to a side; the OL mirrors him on his feet, a beat late. Eventually the DL gets by and runs the QB down.
+      DLH.go += dt;
+      const m0 = DLH.mode;
+      if (m0 === 'dead') { DLH.deadT += dt; if (DLH.deadT > 1.8) resetPlay(); }                    // incomplete pass: play over, then back to the line
+      if (DLH.go > 0.15 && (m0 === 'drive' || m0 === 'move')) {
+        DLH.winT += dt; DLH.mt -= dt;
+        const pushing = m0 === 'drive';
+        if (P.ball && !P.canPass) DLH.rel = (DLH.rel || 0) + dt;
+        if (P.ball && (P.x < OLH.x - 26 || DLH.rel > 1.3)) { DLH.mode = 'chase'; DLH.vx = DLH.vy = 0; }      // the QB scrambles past the line or the ball is caught: the line lets go and he pursues
+        else if (pushing) {
+          DLH.vy += (0 - DLH.vy) * Math.min(1, 10 * dt); DLH.ph += dt * 3.2;
+          DLH.x = Math.max(DL0.x - 36, DLH.x - 3 * dt);                                           // three blockers drive him back
+          if (DLH.mt <= 0) { DLH.mode = 'move'; DLH.mt = 0.6 + Math.random() * 0.4; const toward = P.y > DLH.y ? 1 : -1; DLH.dir = Math.abs(P.y - DLH.y) < 4 ? (Math.random() < 0.5 ? 1 : -1) : (Math.random() < 0.8 ? toward : -toward); }
+        } else {
+          DLH.vy += (DLH.dir * 17 - DLH.vy) * Math.min(1, 5 * dt); DLH.ph += dt * Math.max(2.5, Math.abs(DLH.vy) * 0.2);
+          DLH.x = Math.max(DL0.x - 36, DLH.x - 2 * dt);
+          if (DLH.mt <= 0) { DLH.mode = 'drive'; DLH.mt = 0.8 + Math.random() * 0.7; }
+        }
+        if (DLH.mode === 'drive' || DLH.mode === 'move') DLH.y = Math.max(DL0.y - 1.5, Math.min(DL0.y + 1.5, DLH.y + DLH.vy * dt));
+        DLH.hist.push({ t: DLH.go, y: DLH.y, x: DLH.x }); while (DLH.hist.length > 2 && DLH.hist[1].t < DLH.go - 0.45) DLH.hist.shift();
+        const histAt = lg => { let r = DLH.hist[0]; for (const e of DLH.hist) if (e.t <= DLH.go - lg) r = e; return r; }, h = histAt(0.22), ty = h.y, tx = h.x + 15;
+        OLH.vy += (Math.max(-16, Math.min(16, (ty - OLH.y) * 6)) - OLH.vy) * Math.min(1, 7 * dt);
+        OLH.y += OLH.vy * dt; OLH.x += Math.max(-12 * dt, Math.min(12 * dt, tx - OLH.x));
+        OLH.ph += dt * (1.5 + Math.abs(OLH.vy) * 0.06 + (pushing ? 0.5 : 0));
+      } else if (m0 === 'beat') {                                     // swims past: slips around the blocker's shoulder, the OL is left reaching
+        DLH.vy += (DLH.dir * 30 - DLH.vy) * Math.min(1, 6 * dt); DLH.y += DLH.vy * dt; DLH.x += 10 * dt; DLH.ph += dt * 6;
+        OLH.vy += (0 - OLH.vy) * Math.min(1, 6 * dt); OLH.y += OLH.vy * dt; OLH.ph += dt * 1.2;
+        if (Math.abs(DLH.y - OLH.y) >= 10) { DLH.mode = 'chase'; DLH.vx = 20 * (P.x >= DLH.x ? 1 : -1); DLH.vy = DLH.dir * 20; }
+      } else if (m0 === 'chase') {                                    // free: runs straight at the QB, a touch quicker than him
+        const tg = P.ball || WRH.st === 'gone' || WRH.st === 'stance' ? P : WRH;                // goes after whoever has (or is about to have) the ball: the QB doesn't have it any more
+        const dx = tg.x - DLH.x, dy = (tg.y - DLH.y), dist = Math.hypot(dx, dy / VSQ) || 1, sp0 = 51;
+        const tvx = dx / dist * sp0, tvy = dy / VSQ / dist * sp0 * VSQ, k = Math.min(1, 6 * dt);
+        DLH.vx += (tvx - DLH.vx) * k; DLH.vy += (tvy - DLH.vy) * k;
+        DLH.x += DLH.vx * dt; DLH.y += DLH.vy * dt; DLH.face = DLH.vx >= 0 ? 1 : -1;
+        DLH.ph = (DLH.ph + dt * Math.max(5, Math.hypot(DLH.vx, DLH.vy / VSQ) * 0.17)) % 16;
+        if (dist < 11 && tg === P && DBH.mode !== 'tackle') startTk(DLH);   // standing still: flying dive; moving: wrap-up
+        OLH.vy += (0 - OLH.vy) * Math.min(1, 6 * dt);
+      } else if (m0 === 'tackle') { stepTk(DLH, dt);
+      }
+    }
+    WRH.t += dt;
+    QBH.t += dt;
+    if (WRH.st === 'track' || WRH.st === 'catch' || WRH.st === 'dive' || WRH.st === 'dcatch' || WRH.st === 'dlie') {                    // read the ball in the air, run to where it comes down, leap and take it
+      const B = BALL;
+      if ((DLH.mode === 'tackle' || DBH.mode === 'tackle') && !QBH.on) { WRH.st = 'done'; WRH.vx = WRH.vy = 0; }                  // QB is already being tackled: the play is dead, no catch
+      else if (WRH.st === 'track') {
+        const dx = WRH.tx - WRH.x, dy = WRH.ty - WRH.y, dist = Math.hypot(dx, dy / VSQ) || 1, sp = Math.min(66, dist / 0.1), k = Math.min(1, 8 * dt);
+        WRH.vx += (dx / dist * sp - WRH.vx) * k; WRH.vy += (dy / VSQ / dist * sp * VSQ - WRH.vy) * k;
+        if (Math.abs(WRH.vx) > 4) WRH.face = WRH.vx > 0 ? 1 : -1;
+        WRH.ph = (WRH.ph + dt * Math.max(4, Math.hypot(WRH.vx, WRH.vy / VSQ) * 0.17)) % 16;
+        if (B.s === 'air' && Math.hypot(WRH.x - B.x, (WRH.y - B.y) / VSQ) < 8 && B.z < 15 && B.t > 0.35) { WRH.st = 'catch'; WRH.ct = 0; B.s = 'carried'; }
+        else if (B.s !== 'air') { WRH.st = 'done'; WRH.vx = WRH.vy = 0; if (DLH.mode !== 'tackle' && DBH.mode !== 'tackle') { DLH.mode = 'dead'; DLH.deadT = 0; } }
+        else if (B.t > 0.3 && (1 - B.t) * B.T < 0.4 && dist > 9 && dist < 36) { WRH.st = 'dive'; WRH.dt = 0; WRH.ddx = dx / dist; WRH.ddy = dy / VSQ / dist; WRH.face = dx >= 0 ? 1 : -1; }   // too deep to run down: he leaves his feet toward it                                             // ball hit the ground: incomplete
+      } else if (WRH.st === 'dive') {                                  // laid out: arms first, in the direction of the ball
+        WRH.dt += dt; const f = WRH.dt < 0.1 ? 0 : Math.max(0, 1 - (WRH.dt - 0.1) / 0.36);
+        WRH.vx = WRH.ddx * 125 * f; WRH.vy = WRH.ddy * 125 * VSQ * f;
+        if (B.s === 'air' && Math.hypot(WRH.x - B.x, (WRH.y - B.y) / VSQ) < 10 && B.z < 18 && WRH.dt > 0.06) { WRH.st = 'dcatch'; B.s = 'carried'; }
+        else if (B.s !== 'air') { WRH.st = 'dlie'; if (DLH.mode !== 'tackle' && DBH.mode !== 'tackle') { DLH.mode = 'dead'; DLH.deadT = 0; } }
+      } else if (WRH.st === 'dcatch') {                                 // hauls it in on the ground, then gets to his feet and the ball is his
+        WRH.dt += dt; const f = Math.max(0, 1 - (WRH.dt - 0.1) / 0.36); WRH.vx = WRH.ddx * 125 * f; WRH.vy = WRH.ddy * 125 * VSQ * f;
+        if (WRH.dt >= 0.95) catchSwap();
+      } else if (WRH.st === 'dlie') { WRH.dt += dt; WRH.vx *= Math.exp(-6 * dt); WRH.vy *= Math.exp(-6 * dt);
+      } else { WRH.ct += dt; WRH.vx *= Math.exp(-3 * dt); WRH.vy *= Math.exp(-3 * dt); if (WRH.ct >= 0.22) catchSwap(); }
+      WRH.x = Math.min(WW - 14, Math.max(16, WRH.x + WRH.vx * dt)); WRH.y = Math.min(WH - 5, Math.max(36, WRH.y + WRH.vy * dt));
+    }
+    if (WRH.st !== 'stance' && WRH.st !== 'done' && WRH.st !== 'track' && WRH.st !== 'catch' && WRH.st !== 'gone' && WRH.st !== 'dive' && WRH.st !== 'dcatch' && WRH.st !== 'dlie') {                   // slant route: 10 yards straight upfield, then cut toward the middle; at the edge he just keeps running forward
+      const SPD = 58, k = Math.min(1, 6 * dt);
+      let tvx = -SPD, tvy = 0;
+      if (WRH.st === 'stem' && WRH.x0 - WRH.x >= 100) { WRH.st = 'slant'; WRH.dir = WRH.y < WH / 2 ? 1 : -1; }   // slant direction is chosen once: toward the middle and on to the far sideline
+      if (WRH.st === 'slant') { tvx = -SPD * 0.57; tvy = WRH.dir * SPD * 0.82 * VSQ; }
+      WRH.vx += (tvx - WRH.vx) * k; WRH.vy += (tvy - WRH.vy) * k;
+      WRH.x += WRH.vx * dt; WRH.y += WRH.vy * dt; if (WRH.st === 'run') WRH.rt += dt;
+      if (WRH.st === 'slant' && (WRH.y <= 42 || WRH.y >= WH - 14)) WRH.st = 'run';   // near the sideline: turns upfield and runs forward
+      if (WRH.x <= 16) { WRH.x = 16; WRH.st = 'done'; WRH.vx = WRH.vy = 0; }                                                   // end line: stops
+      WRH.ph = (WRH.ph + dt * Math.max(5, Math.hypot(WRH.vx, WRH.vy / VSQ) * 0.17)) % 16;
+    }
+    for (const g of GUARDS) {                                                        // each guard has his own man: they grind and shuffle, the guard mirrors him a beat late
+      const dl = g.dl; dl.t += dt;
+      if (DLH.go > 0.15 && (DLH.mode === 'drive' || DLH.mode === 'move')) {
+        dl.mt -= dt;
+        if (dl.mode === 'drive') {
+          dl.vy += (0 - dl.vy) * Math.min(1, 10 * dt); dl.ph += dt * 3.2 * g.spd; dl.x = Math.max(dl.x0 - 36, dl.x - 3 * dt);
+          if (dl.mt <= 0) { dl.mode = 'move'; dl.mt = 0.6 + Math.random() * 0.4; dl.dir = dl.y > dl.y0 + 2 ? -1 : dl.y < dl.y0 - 2 ? 1 : (Math.random() < 0.5 ? 1 : -1); }
+        } else {
+          dl.vy += (dl.dir * 15 - dl.vy) * Math.min(1, 5 * dt); dl.ph += dt * Math.max(2.5, Math.abs(dl.vy) * 0.2) * g.spd; dl.x = Math.max(dl.x0 - 36, dl.x - 2 * dt);
+          if (dl.mt <= 0) { dl.mode = 'drive'; dl.mt = 0.8 + Math.random() * 0.7; }
+        }
+        dl.y = Math.max(dl.y0 - 1.5, Math.min(dl.y0 + 1.5, dl.y + dl.vy * dt));
+        dl.hist.push({ t: DLH.go, y: dl.y, x: dl.x }); while (dl.hist.length > 2 && dl.hist[1].t < DLH.go - 0.45) dl.hist.shift();
+        let gh = dl.hist[0]; for (const e of dl.hist) if (e.t <= DLH.go - g.lag) gh = e;
+        g.vy += (Math.max(-16, Math.min(16, (gh.y - g.y) * 6)) - g.vy) * Math.min(1, 7 * dt);
+        g.y += g.vy * dt; g.x += Math.max(-12 * dt, Math.min(12 * dt, gh.x + 15 + arc(g.sd) / 2 - g.x));
+        g.ph += dt * g.spd * (1.5 + Math.abs(g.vy) * 0.06 + (dl.mode === 'drive' ? 0.5 : 0));
+      } else if (DLH.mode === 'chase') {                                             // the play broke: his man peels off after the ball too
+        const tg = P.ball || WRH.st === 'gone' || WRH.st === 'stance' ? P : WRH, dx = tg.x - dl.x, dy = tg.y - dl.y, ds = Math.hypot(dx, dy / VSQ) || 1;
+        dl.rt = (dl.rt || 0) + dt;
+        if (dl.rt < g.rdl) { dl.mode = 'drive'; dl.ph += dt * 1.6; dl.mv = false; }                 // each one reacts at his own moment: he has to get off the block first
+        else { dl.mv = ds > 12; dl.mode = 'chase'; dl.face = dx >= 0 ? 1 : -1; const sp = 42 * g.spd, wob = Math.sin(dl.rt * 2.3 + g.sd * 2) * 5;
+          if (dl.mv) { dl.x += (dx / ds * sp) * dt; dl.y += (dy / VSQ / ds * sp * VSQ + wob * VSQ) * dt; dl.ph = (dl.ph + dt * 7.5 * g.spd) % 16; } }
+      } else if (DLH.mode !== 'drive' && DLH.mode !== 'move') dl.mv = false;
+      if (DLH.go >= 0 && DLH.mode !== 'chase' && DLH.mode !== 'drive' && DLH.mode !== 'move') dl.mode = 'idle';
+    }
+    if (DLH.mode === 'chase' || DLH.mode === 'tackle' || DLH.mode === 'dead') for (const o of [OLH, ...GUARDS]) {   // the play broke: the line peels off its blocks one at a time and drifts after the ball
+      if (DLH.mode === 'chase') { o.rt = (o.rt || 0) + dt; if (o.rt < (o.dl ? o.rdl : 0) + 0.35) { o.pur = false; o.ph += dt * 1.2; continue; } }
+      const tg = P.ball || WRH.st === 'gone' || WRH.st === 'stance' ? P : WRH, sp = o.spd || 1, ox = tg.x - o.x, oy = tg.y - o.y, od = Math.hypot(ox, oy / VSQ) || 1;
+      if (!o.pur) o.rph = Math.random() * 16; o.pur = true; o.vy = 0; o.face = ox >= 0 ? 1 : -1; o.mv = od > 34 && DLH.mode === 'chase';
+      if (o.mv) { o.x += ox / od * 22 * sp * dt; o.y += oy / VSQ / od * 22 * sp * VSQ * dt; o.rph = ((o.rph || 0) + dt * 6 * sp) % 16; }
+    }
+    DBH.t += dt;
+    if (DBH.mode === 'idle' && DLH.go >= 0) { DBH.mode = 'cover'; DBH.clk = 0; DBH.hist = []; }
+    else if (DBH.mode === 'tackle') stepTk(DBH, dt);
+    else if (DBH.mode !== 'idle') {                                    // he can't know the route: he reads the receiver a beat late and shadows him, off by a cushion
+      DBH.clk += dt; DBH.hist.push({ t: DBH.clk, x: WRH.x, y: WRH.y }); while (DBH.hist.length > 2 && DBH.hist[1].t < DBH.clk - 0.6) DBH.hist.shift();
+      const carrying = P.ball && (!P.canPass || P.x < OLH.x - 26); if (carrying) DBH.mode = 'pursue';
+      const lg = DBH.mode === 'pursue' ? 0.1 : DBH.lag; let h = DBH.hist[0]; for (const e of DBH.hist) if (e.t <= DBH.clk - lg) h = e;
+      const tg = carrying ? P : h, tx = carrying ? tg.x : tg.x - DBH.cush + Math.sin(DBH.clk * 2.1) * 1.5, ty = tg.y;
+      if (DBH.clk > DBH.react && DLH.mode !== 'dead') {
+        const dx = tx - DBH.x, dy = ty - DBH.y, ds = Math.hypot(dx, dy / VSQ) || 1, sp = Math.min(DBH.spd, ds * 4.5) * (ds < 3 ? 0 : 1), k = Math.min(1, 4.5 * dt);
+        DBH.vx += (dx / ds * sp - DBH.vx) * k; DBH.vy += (dy / VSQ / ds * sp * VSQ - DBH.vy) * k;
+      } else { DBH.vx *= Math.exp(-6 * dt); DBH.vy *= Math.exp(-6 * dt); }
+      DBH.x += DBH.vx * dt; DBH.y = Math.min(WH - 12, Math.max(40, DBH.y + DBH.vy * dt));
+      if (carrying && DLH.mode !== 'tackle' && P.down < 0 && Math.hypot(P.x - DBH.x, (P.y - DBH.y) / VSQ) < 11) startTk(DBH);
+      const sd = Math.hypot(DBH.vx, DBH.vy / VSQ);
+      DBH.fcd = (DBH.fcd || 0) - dt; const nf = DBH.face;
+      DBH.face = DBH.fcd > 0 ? DBH.face : DBH.mode === 'pursue' ? (tg.x >= DBH.x ? 1 : -1) : ((DBH.clk < 0.9 && h.x - DBH.x > 5) ? 1 : (Math.abs(DBH.vx) > 8 ? (DBH.vx > 0 ? 1 : -1) : DBH.face));   // backpedals facing the receiver, then turns his hips and runs once the receiver is on top of him
+      if (DBH.face !== nf) DBH.fcd = 0.7;                              // once he commits to a way of facing he stays with it a moment
+      const dir = Math.sign(DBH.vx) === DBH.face ? 1 : -1;
+      DBH.ph = (DBH.ph + dir * dt * Math.max(0, sd) * 0.17 + 16) % 16;
+    }
+    OLH.t += dt; if (OLH.snapT >= 0) OLH.snapT += dt; for (const g of GUARDS) { g.t += dt; g.snapT = OLH.snapT; }
     if ((P.x <= 14 && P.vx < 0) || (P.x >= WW - 14 && P.vx > 0)) P.vx = 0;
     if ((P.y <= 34 && P.vy < 0) || (P.y >= WH - 5 && P.vy > 0)) P.vy = 0;
 
     if (P.throwT >= 0) { P.throwT += dt; if (P.throwT > 0.26) P.throwT = -1; }
     ballStep(dt);
-    if (!P.ball && BALL.s !== 'air' && BALL.s !== 'carried' && BALL.free > 0.5 && BALL.z < 4 && Math.hypot(BALL.gx, BALL.gy) < 60 && Math.hypot(P.x - BALL.x, (P.y - BALL.y) / VSQ) < 7) { P.ball = true; BALL.s = 'carried'; }
+    if (!P.ball && BALL.s !== 'air' && BALL.s !== 'carried' && BALL.s !== 'snap' && BALL.free > 0.5 && BALL.z < 4 && Math.hypot(BALL.gx, BALL.gy) < 60 && Math.hypot(P.x - BALL.x, (P.y - BALL.y) / VSQ) < 7) { P.ball = true; BALL.s = 'carried'; }
     const sp = Math.hypot(P.vx, P.vy / VSQ);
     if (!P.aim && !(P.throwT >= 0) && Math.abs(P.vx) > 5) P.face = P.vx > 0 ? 1 : -1;
     if (P.state === 'idle') {
@@ -899,6 +1250,7 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
   function playerFrame() {
     const A = ATLAS[(P.face > 0 ? 'R' : 'L') + (P.ball ? 'B' : '')];
     if (P.throwT >= 0 && !P.ball) { const st = P.throwT < 0.1 ? 0 : 1; return P.state === 'run' ? A.throwR[st][Math.floor(P.phase) % 16] : A.throwI[st]; }
+    if (!P.ball && !P.hiked && P.state !== 'run' && !(P.brakeT > 0)) return A.qbIdle[Math.floor(P.t * 4.5) % A.qbIdle.length];   // no ball, standing: hands out, waiting for the snap
     if (P.aim > 0 && P.ball) return P.state === 'run' ? A.aimRun[Math.floor(P.phase) % A.aimRun.length] : A.aimIdle[Math.floor(P.t * 4.5) % A.aimIdle.length];
     if (P.state === 'run') return P.launchT > 0 ? A.launch : A.run[Math.floor(P.phase) % A.run.length];
     if (P.brakeT > 0) return A.brake;
@@ -934,24 +1286,25 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
   }
   addEventListener('pointerdown', e => {
     const now = performance.now();
-    // two fingers landing together = pinch zoom, whichever side they are on
-    const other = aimP.on && now - aimP.t < 250 ? { id: aimP.id, x: aimP.ox, y: aimP.oy, aim: true } : (joy.on && ptrs.size === 1 && now - joy.t < 250 ? { id: joy.id, x: joy.ox, y: joy.oy } : null);
-    if (other) {
-      if (other.aim) { aimP.on = false; P.aim = 0; ptrs.set(other.id, { x: other.x, y: other.y }); }
-      joy.on = false; jx = jy = 0;
-      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // top-left corner while aiming: switch between the lob and the bullet pass
+    if (P.ball && aimP.on && e.clientX < innerWidth * 0.3 && e.clientY < innerHeight * 0.3) { P.bullet = !P.bullet; return; }
+    if (joy.on && !aimP.on && ptrs.size === 1 && now - joy.t < 250) {          // second finger landing right after the first: pinch to zoom
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); joy.on = false; jx = jy = 0;
       const m = mid(); pinch = { d: m.d || 1, z: zoom }; return;
     }
-    if (P.ball && !aimP.on && e.clientX > innerWidth * 0.5) { aimP.on = true; aimP.id = e.pointerId; aimP.ox = e.clientX; aimP.oy = e.clientY; aimP.t = now; P.aim = 0; return; }
+    if (((P.ball && P.canPass) || snapReady()) && !aimP.on && e.clientX > innerWidth * 0.5) { aimP.on = true; aimP.id = e.pointerId; aimP.ox = e.clientX; aimP.oy = e.clientY; aimP.t = now; P.aim = 0; return; }
+    if (joy.on) return;                                          // one thumb drives the joystick; extra fingers are ignored (no zoom any more)
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.size === 1) { joy.on = true; joy.id = e.pointerId; joy.t = now; joy.ox = joy.tx = e.clientX; joy.oy = joy.ty = e.clientY; jx = jy = 0; }
-    else if (ptrs.size === 2) { joy.on = false; jx = jy = 0; const m = mid(); pinch = { d: m.d || 1, z: zoom }; }
   });
   addEventListener('pointermove', e => {
-    if (aimP.on && e.pointerId === aimP.id) { setAim(e.clientX - aimP.ox, e.clientY - aimP.oy); return; }
+    if (aimP.on && e.pointerId === aimP.id) {
+      if (!P.ball && BALL.s !== 'snap') { if (snapReady() && Math.hypot(e.clientX - aimP.ox, e.clientY - aimP.oy) > 28) startSnap(); return; }   // swipe back = hike
+      setAim(e.clientX - aimP.ox, e.clientY - aimP.oy); return;
+    }
     const p = ptrs.get(e.pointerId); if (!p) return;
     p.x = e.clientX; p.y = e.clientY;
-    if (ptrs.size >= 2 && pinch) { const m = mid(); zoomAt(pinch.z * m.d / pinch.d, m.x, m.y); return; }
+    if (pinch && ptrs.size >= 2) { const m = mid(); zoomAt(pinch.z * m.d / pinch.d, m.x, m.y); return; }
     if (joy.on && e.pointerId === joy.id) {
       let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const d = Math.hypot(dx, dy);
       if (d > JR) { joy.ox += dx * (d - JR) / d; joy.oy += dy * (d - JR) / d; dx = e.clientX - joy.ox; dy = e.clientY - joy.oy; }   // the base follows the thumb
@@ -969,13 +1322,12 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
   };
   addEventListener('pointerup', up); addEventListener('pointercancel', up);
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(n => addEventListener(n, e => e.preventDefault()));
-  addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey || e.metaKey) zoomAt(zoom * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY); }, { passive: false });
+  addEventListener('wheel', e => { e.preventDefault(); zoomAt(zoom * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
   addEventListener('keydown', e => {
     const k = e.key.toLowerCase(); keys[k] = true;
     if (k.startsWith('arrow')) e.preventDefault();
-    if (k === '+' || k === '=') zoomAt(zoom * 1.25, innerWidth / 2, innerHeight / 2);
-    if (k === '-' || k === '_') zoomAt(zoom / 1.25, innerWidth / 2, innerHeight / 2);
-    if (k === '0') zoomAt(1, innerWidth / 2, innerHeight / 2);
+    if (k === '=' || k === '+') zoomAt(zoom * 1.15, innerWidth / 2, innerHeight / 2);
+    if (k === '-') zoomAt(zoom / 1.15, innerWidth / 2, innerHeight / 2);
   });
   addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -1017,8 +1369,12 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
     // The sprite stays at a steady spot relative to the screen; the field slides smoothly underneath.
     const sc = scale(), vwA = cw / sc, vhA = ch / sc;
     lead += (P.vx * 0.22 - lead) * (1 - Math.exp(-5 * dt));
-    camX = P.x + lead - vwA / 2;
-    camY = P.y - 10 - vhA / 2;
+    const aiming = P.aim > 0 && P.ball, flying = aiming || BALL.s === 'air' || BALL.s === 'bounce';
+    let fxT = BALL.x, fyT = BALL.y; if (aiming) { const G = aimGeom(P.x, P.y); fxT = G.ex; fyT = G.ey; }                    // the camera drifts toward a thrown ball, then back to the player
+    camF += ((flying ? 1 : 0) - camF) * (1 - Math.exp(-(flying ? 2.5 : 1.6) * dt));
+    const offX = Math.max(-vwA * 0.37, Math.min(vwA * 0.37, (fxT - P.x - lead) * camF * 0.75));   // never push the player off the edge
+    camX = P.x + lead + offX - vwA / 2;
+    camY = P.y - 10 + (fyT - P.y) * camF * 0.35 - vhA / 2;
     clampCam();
 
     const sw = Math.min(cw / sc, WW), sh = Math.min(ch / sc, WH);
@@ -1055,13 +1411,109 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
     const drawPlayer = () => {
       ctx.fillStyle = 'rgba(8,24,4,0.32)';
       for (const [w, dy] of [[8, -1], [12, 0], [8, 1]]) ctx.fillRect(X(px - w / 2), Y(py + dy), Math.round(w * fx), Math.max(1, Math.round(fy)));
+      if (P.down >= 0) {
+        const dn = P.down, ix = TKR.tdir > 0 ? 0 : 1, wr = TKR.kind === 'wrap';
+        if (wr) {
+          const z = dn < 0.4 ? 1 : dn < 0.5 ? 0.8 : 0;
+          if (dn < 0.16) ctx.drawImage(QBJ[ix], 0, 0, SW, SH, X(px - (ix ? HXR : HXL)), Y(py - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy));
+          else if (dn < 0.52) { const im = QBAIR[dn < 0.3 ? 0 : dn < 0.42 ? 1 : 2][ix]; ctx.drawImage(im, 0, 0, TK.TW, TK.TH, X(px - TK.TPX), Y(py - 5 - z - TK.TPY), Math.round(TK.TW * fx), Math.round(TK.TH * fy)); }
+          else ctx.drawImage(QBLIE[ix], 0, 0, SW, SH, X(px - 8 + TKR.tdir * 2), Y(py - SPRITE.GROUND - 0.8 * Math.sin(Math.PI * Math.min(1, (dn - 0.52) / 0.1))), Math.round(SW * fx), Math.round(SH * fy));
+          return;
+        }
+        const z = dn < 0.46 ? 4 * Math.sin(Math.PI * Math.min(1, Math.max(0, dn - 0.04) / 0.42)) : 1.6 * Math.sin(Math.PI * Math.min(1, (dn - 0.46) / 0.12));
+        if (dn < 0.08) ctx.drawImage(QBJ[ix], 0, 0, SW, SH, X(px - (ix ? HXR : HXL)), Y(py - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy));
+        else if (dn < 0.46) { const im = QBAIR[dn < 0.2 ? 0 : dn < 0.34 ? 1 : 2][ix]; ctx.drawImage(im, 0, 0, TK.TW, TK.TH, X(px - TK.TPX), Y(py - 5 - z - TK.TPY), Math.round(TK.TW * fx), Math.round(TK.TH * fy)); }
+        else ctx.drawImage(QBLIE[ix], 0, 0, SW, SH, X(px - 8 + TKR.tdir * 4), Y(py - SPRITE.GROUND - z), Math.round(SW * fx), Math.round(SH * fy));
+        return;
+      }
       const hx = P.face > 0 ? HXR : HXL, x0 = px - hx, y0 = py - SPRITE.GROUND;
       ctx.drawImage(playerFrame(), 0, 0, SW, SH, X(x0), Y(y0), Math.round(SW * fx), Math.round(SH * fy));
+    };
+    const rock = (o) => (Math.floor(DLH.ph * 0.6 + (o.rko || 0)) % 2 ? 1 : 0);   // the pair heave into each other and ease back, in step
+    const drawOL = (o) => {
+      ctx.fillStyle = 'rgba(8,24,4,0.32)';
+      for (const [w, dy] of [[12, -1], [16, 0], [12, 1]]) ctx.fillRect(X(o.x - w / 2), Y(o.y + dy), Math.round(w * fx), Math.max(1, Math.round(fy)));
+      if (o.pur) { const A3 = ATLAS[o.face > 0 ? 'R' : 'L']; ctx.drawImage(o.mv ? A3.run[Math.floor(o.rph) % A3.run.length] : A3.idle[0], 0, 0, SW, SH, X(o.x - (o.face > 0 ? HXR : HXL)), Y(o.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy)); return; }
+      const sn = o.snapT >= 0 && o.snapT < 0.4, lunge = sn && o.snapT < 0.16 ? -1 : 0;     // snapping the ball: he lurches forward and his head dips
+      if (o.snapT >= 0.15) { const sl = Math.abs(o.vy) > 5, rk = DLH.mode === 'drive' ? rock(o) : 0; ctx.drawImage((sl ? OLBLKS : OLBLK)[Math.floor(o.ph) % OLBLK.length], 0, 0, SW, SH, X(o.x + rk * 0.7 - HXL), Y(o.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy)); return; }
+      ctx.drawImage(OLA[sn ? 1 : Math.floor(o.t * 1.4) % 2], 0, 0, SW, SH, X(o.x + lunge - (SW - 1 - SPRITE.OL_HX)), Y(o.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy));
+    };
+    const drawTk = (e) => {
+      if (e.kind === 'wrap') {
+        const ix = e.tdir > 0 ? 0 : 1, tk = e.tk;
+        if (tk < 0.12) ctx.drawImage(DLLUNGE[ix], 0, 0, SW, SH, X(e.x - (ix ? HXL : HXR)), Y(e.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy));
+        else if (tk < 0.52) { const im = DLDV[tk < 0.34 ? 0 : 1][ix]; ctx.drawImage(im, 0, 0, TK.TW, TK.TH, X(e.x - TK.TPX), Y(e.y - 5 - 0.5 - TK.TPY), Math.round(TK.TW * fx), Math.round(TK.TH * fy)); }
+        else ctx.drawImage(DLLIE[ix], 0, 0, SW, SH, X(P.x - 8 + e.tdir * 1), Y(e.y - SPRITE.GROUND - 2.5), Math.round(SW * fx), Math.round(SH * fy));
+        return;
+      }
+      {
+        const ix = e.tdir > 0 ? 0 : 1, tk = e.tk, z = tk < 0.5 ? 4 * Math.sin(Math.PI * Math.max(0, tk - 0.06) / 0.44) : 0;
+        if (tk < 0.1) ctx.drawImage(DLLUNGE[ix], 0, 0, SW, SH, X(e.x - (ix ? HXL : HXR)), Y(e.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy));
+        else if (tk < 0.4) { const im = DLDV[tk < 0.24 ? 0 : 1][ix]; ctx.drawImage(im, 0, 0, TK.TW, TK.TH, X(e.x - TK.TPX), Y(e.y - 5 - z - TK.TPY), Math.round(TK.TW * fx), Math.round(TK.TH * fy)); }
+        else { const img = tk < 0.5 ? DLDIVE[ix] : DLLIE[ix]; ctx.drawImage(img, 0, 0, SW, SH, X(e.x - 8 - e.tdir * (tk < 0.5 ? 0 : 4)), Y(e.y - SPRITE.GROUND - z), Math.round(SW * fx), Math.round(SH * fy)); }
+        return;
+      }
+    };
+    const drawDL = () => {
+      ctx.fillStyle = 'rgba(8,24,4,0.32)';
+      for (const [w, dy] of [[12, -1], [16, 0], [12, 1]]) ctx.fillRect(X(DLH.x - w / 2), Y(DLH.y + dy), Math.round(w * fx), Math.max(1, Math.round(fy)));
+      if (DLH.mode === 'tackle') { drawTk(DLH); return; }
+      if (DLH.mode === 'chase') { ctx.drawImage(DLRUN[DLH.face > 0 ? 0 : 1][Math.floor(DLH.ph) % 16], 0, 0, SW, SH, X(DLH.x - (DLH.face > 0 ? HXR : HXL)), Y(DLH.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy)); return; }
+      if (DLH.go >= 0.15) { const dfr = DLH.mode === 'drive' ? DLDRV[Math.floor(DLH.ph) % DLDRV.length] : DLRSH[Math.floor(DLH.ph) % DLRSH.length]; ctx.drawImage(dfr, 0, 0, SW, SH, X(DLH.x + (DLH.mode === 'drive' ? rock({}) : 0) - HXR), Y(DLH.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy)); return; }
+      const fire = DLH.go >= 0 && DLH.go < 0.15 ? 2 : 0;                                       // fires out of his stance on the snap
+      ctx.drawImage(DLA[Math.floor(DLH.t * 1.4) % 2], 0, 0, SW, SH, X(DLH.x + fire - SPRITE.OL_HX), Y(DLH.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy));
+    };
+    const drawGDL = (o) => {
+      ctx.fillStyle = 'rgba(8,24,4,0.32)';
+      for (const [w, dy] of [[12, -1], [16, 0], [12, 1]]) ctx.fillRect(X(o.x - w / 2), Y(o.y + dy), Math.round(w * fx), Math.max(1, Math.round(fy)));
+      if (o.mode === 'chase' && o.mv) { ctx.drawImage(DLRUN[o.face > 0 ? 0 : 1][Math.floor(o.ph) % 16], 0, 0, SW, SH, X(o.x - (o.face > 0 ? HXR : HXL)), Y(o.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy)); return; }
+      if (o.mode === 'chase' || o.mode === 'idle') { ctx.drawImage(DLIDLE[o.face > 0 ? 0 : 1], 0, 0, SW, SH, X(o.x - (o.face > 0 ? HXR : HXL)), Y(o.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy)); return; }
+      if (DLH.go >= 0.15) { const dfr = o.mode === 'drive' ? DLDRV[Math.floor(o.ph) % DLDRV.length] : DLRSH[Math.floor(o.ph) % DLRSH.length]; ctx.drawImage(dfr, 0, 0, SW, SH, X(o.x + (o.mode === 'drive' ? rock(o) : 0) - HXR), Y(o.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy)); return; }
+      ctx.drawImage(DLA[Math.floor(o.t * 1.4) % 2], 0, 0, SW, SH, X(o.x + (DLH.go >= 0 && DLH.go < 0.15 ? 2 : 0) - SPRITE.OL_HX), Y(o.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy));
+    };
+    const drawDB = () => {
+      ctx.fillStyle = 'rgba(8,24,4,0.32)';
+      for (const [w, dy] of [[8, -1], [12, 0], [8, 1]]) ctx.fillRect(X(DBH.x - w / 2), Y(DBH.y + dy), Math.round(w * fx), Math.max(1, Math.round(fy)));
+      if (DBH.mode === 'tackle') { drawTk(DBH); return; }
+      const sd = Math.hypot(DBH.vx, DBH.vy / VSQ), fi = DBH.face > 0 ? 0 : 1;
+      let im, ax = DBH.face > 0 ? HXR : HXL;
+      if (DBH.mode === 'idle') { im = DBA[Math.floor(DBH.t * 1.3) % DBA.length]; ax = HXR; }
+      else if (sd > 6) im = DBRUN[fi][Math.floor(DBH.ph) % 16];
+      else im = DLIDLE[fi];
+      ctx.drawImage(im, 0, 0, SW, SH, X(DBH.x - ax), Y(DBH.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy));
+    };
+    const drawWR = () => {
+      if (WRH.st === 'gone') return;                                   // control has moved to him: no leftover shadow
+      ctx.fillStyle = 'rgba(8,24,4,0.32)';
+      for (const [w, dy] of [[8, -1], [12, 0], [8, 1]]) ctx.fillRect(X(WRH.x - w / 2), Y(WRH.y + dy), Math.round(w * fx), Math.max(1, Math.round(fy)));
+      if (WRH.st === 'dive' || WRH.st === 'dcatch' || WRH.st === 'dlie') {
+        const ix = WRH.ddx >= 0 ? 0 : 1, td = ix ? -1 : 1, dt2 = WRH.dt, z = dt2 < 0.5 ? 4 * Math.sin(Math.PI * Math.max(0, dt2 - 0.06) / 0.44) : 0;
+        if (dt2 < 0.1) ctx.drawImage(WRLUNGE[ix], 0, 0, SW, SH, X(WRH.x - (ix ? HXL : HXR)), Y(WRH.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy));
+        else if (dt2 < 0.4) { const im = WRDV[dt2 < 0.24 ? 0 : 1][ix]; ctx.drawImage(im, 0, 0, TK.TW, TK.TH, X(WRH.x - TK.TPX), Y(WRH.y - 5 - z - TK.TPY), Math.round(TK.TW * fx), Math.round(TK.TH * fy)); }
+        else { const im = dt2 < 0.62 ? WRDIVE[ix] : WRLIE[ix]; ctx.drawImage(im, 0, 0, SW, SH, X(WRH.x - 8 - td * (dt2 < 0.62 ? 0 : 4)), Y(WRH.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy)); }
+        if (WRH.st === 'dcatch' && dt2 >= 0.3) { ctx.fillStyle = '#7a4420'; ctx.fillRect(X(WRH.x + td * (dt2 < 0.62 ? 9 : 5)), Y(WRH.y - 3), Math.max(1, Math.round(3 * fx)), Math.max(1, Math.round(2 * fy))); }
+        return;
+      }
+      const wface = WRH.st === 'track' || WRH.st === 'catch' ? (WRH.face > 0 ? 'R' : 'L') : 'L', up = WRH.st === 'catch' || (WRH.st === 'track' && BALL.s === 'air' && BALL.z > 4 && Math.hypot(WRH.x - BALL.x, (WRH.y - BALL.y) / VSQ) < 24);
+      const wrf = up ? ATLAS[wface].catchF : (WRH.st === 'track' || WRH.st === 'catch') ? ATLAS[wface].run[Math.floor(WRH.ph) % 16] : WRH.st === 'stance' ? WRA[Math.floor(WRH.t * 0.8) % 2] : WRH.st === 'done' ? ATLAS.L.idle[Math.floor(WRH.t * 4.5) % ATLAS.L.idle.length] : ATLAS.L.run[Math.floor(WRH.ph) % ATLAS.L.run.length];
+      ctx.drawImage(wrf, 0, 0, SW, SH, X(WRH.x - (wface === 'R' ? HXR : HXL)), Y(WRH.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy));
+    };
+    const drawQBH = () => {
+      ctx.fillStyle = 'rgba(8,24,4,0.32)';
+      for (const [w, dy] of [[8, -1], [12, 0], [8, 1]]) ctx.fillRect(X(QBH.x - w / 2), Y(QBH.y + dy), Math.round(w * fx), Math.max(1, Math.round(fy)));
+      const A2 = ATLAS[QBH.face > 0 ? 'R' : 'L'];
+      ctx.drawImage(QBH.t < 0.4 ? A2.throwI[1] : A2.idle[Math.floor(QBH.t * 4.5) % A2.idle.length], 0, 0, SW, SH, X(QBH.x - (QBH.face > 0 ? HXR : HXL)), Y(QBH.y - SPRITE.GROUND), Math.round(SW * fx), Math.round(SH * fy));
     };
     if (BALL.s !== 'carried') drawBallShadow(X, Y, fx, fy);
     const order = PYL.filter(p => p.x > sx - 20 && p.x < sx + sw + 20).map(p => ({ y: p.y, f: () => drawPylon(p, X, Y) }));
     order.push({ y: py, f: drawPlayer });
-    if (BALL.s !== 'carried') order.push({ y: BALL.y, f: () => drawBall(X, Y, fx, fy) });
+    for (const g of GUARDS) order.push({ y: g.dl.y, f: () => drawGDL(g.dl) });
+    for (const o of [OLH, ...GUARDS]) order.push({ y: o.y, f: () => drawOL(o) });
+    order.push({ y: WRH.y, f: drawWR });
+    order.push({ y: DBH.y + (DBH.mode === 'tackle' ? 0.4 : 0), f: drawDB });
+    if (QBH.on) order.push({ y: QBH.y, f: drawQBH });
+    order.push({ y: DLH.y + (DLH.mode === 'tackle' ? 0.4 : 0), f: drawDL });
+    if (BALL.s !== 'carried') order.push({ y: BALL.s === 'snap' && BALL.t < 0.4 ? OLH.y - 0.2 : BALL.y, f: () => drawBall(X, Y, fx, fy) });
     order.sort((a, b) => a.y - b.y);
     for (const o of order) o.f();
 
@@ -1084,21 +1536,35 @@ return { buildFrames, mirror, PAL, GW, GH, HX, GROUND };
       const q = (x, y, c) => { ctx.fillStyle = c; ctx.fillRect(X(x), Y(y), X(x + 1) - X(x), Y(y + 1) - Y(y)); };
       for (const [x, y] of pts) { q(x - 0.5, y + 0.5, 'rgba(10,30,5,0.3)'); q(x - 0.5, y - 0.5, '#ffffff'); }
     }
+    if (P.ball && aimP.on) drawPassMode();
     if (joy.on) drawJoystick();
+  }
+  // tiny pixel label (top-left) showing the pass type while aiming: tap the top-left corner to switch
+  const GLY = { L: ['100', '100', '100', '100', '111'], O: ['111', '101', '101', '101', '111'], B: ['110', '101', '110', '101', '110'], U: ['101', '101', '101', '101', '111'], E: ['111', '100', '110', '100', '111'], T: ['111', '010', '010', '010', '010'] };
+  function drawPassMode() {
+    const txt = P.bullet ? 'BULLET' : 'LOB', q = Math.max(2, Math.round(dpr * 2.5)), pad = q * 2, w = txt.length * 4 * q - q + pad * 2, h = 5 * q + pad * 2, x0 = Math.round(10 * dpr), y0 = Math.round(10 * dpr);
+    ctx.fillStyle = 'rgba(10,20,40,0.72)'; ctx.fillRect(x0, y0, w, h);
+    ctx.fillStyle = P.bullet ? '#ff6a3d' : '#ffffff'; ctx.fillRect(x0, y0, w, q); ctx.fillRect(x0, y0 + h - q, w, q); ctx.fillRect(x0, y0, q, h); ctx.fillRect(x0 + w - q, y0, q, h);
+    [...txt].forEach((ch, i) => GLY[ch].forEach((row, j) => [...row].forEach((c, k) => { if (c === '1') ctx.fillRect(x0 + pad + (i * 4 + k) * q, y0 + pad + j * q, q, q); })));
   }
   function frame(now) {
     try { frameInner(now); } catch (e) { window.__err = String(e && e.stack || e); }   // one bad frame must never stop the game
     requestAnimationFrame(frame);
   }
   const follow = { ready: false };
-  let lead = 0;
+  let lead = 0, camF = 0;
   requestAnimationFrame(frame);
 
   // debug / test hooks
   window.__setView = (x, y, z) => { zoom = Math.min(ZMAX, Math.max(1, z || 1)); camX = x; camY = y; clampCam(); follow.ready = true; };
   window.__state = () => ({ zoom, camX, camY, x: P.x, y: P.y, vx: P.vx, vy: P.vy, state: P.state, face: P.face, phase: P.phase });
   window.__input = (x, y) => { jx = x; jy = y; };
+  window.__bullet = on => { P.bullet = !!on; };
   window.__release = () => { aimP.on = false; if (P.aim > 0 && P.ball) throwBall(); P.aim = 0; };
+  window.__snap = () => { if (snapReady()) startSnap(); return BALL.s; };
+  window.__db = () => ({ mode: DBH.mode, x: DBH.x, y: DBH.y, vx: DBH.vx, face: DBH.face });
+  window.__wr = () => ({ st: WRH.st, x: WRH.x, y: WRH.y, px: P.x, py: P.y, pball: P.ball, qbh: QBH.on });
+  window.__dl = () => ({ kind: DLH.kind, mode: DLH.mode, x: DLH.x, y: DLH.y, tk: DLH.tk, down: P.down, px: P.x, py: P.y });
   window.__ballState = () => ({ s: BALL.s, x: BALL.x, y: BALL.y, z: BALL.z, b: BALL.bounces });
   window.__aim = (dx, dy) => { if (dx === null) { aimP.on = false; P.aim = 0; } else { aimP.on = true; aimP.id = -99; aimP.ox = aimP.oy = 0; setAim(dx, dy); } };
   window.__goals = () => GOALS.map(g => ({ ...g }));
