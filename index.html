@@ -685,7 +685,8 @@ return { buildDB, buildWR, buildTackle, buildLie, buildOL, OL_HX, buildFrames, m
   const keys = {};
 
   const base = () => ch / WH;             // device px per art px at zoom 1
-  const scale = () => base() * zoom;      // device px per art px now
+  let zExtra = 1;                          // pass-time push-in (eased)
+  const scale = () => base() * zoom * zExtra;      // device px per art px now
   const zMin = () => Math.max(1, (cw / base()) / WW > 1 ? (cw / base()) / WW : 1);
 
   function clampCam() {
@@ -776,10 +777,11 @@ return { buildDB, buildWR, buildTackle, buildLie, buildOL, OL_HX, buildFrames, m
   const startTk = (e) => { const dx = P.x - e.x; e.mode = 'tackle'; e.tk = 0; e.tdir = dx >= 0 ? 1 : -1; e.hit = false; e.kind = Math.hypot(P.vx, P.vy / VSQ) < 6 ? 'dive' : 'wrap'; TKR = e; };   // standing still: flying dive; moving: wrap-up
 
   /* ---------- interceptions: a defender takes the pass away and runs it back; his team walls off my tackles, mine chase him down ---------- */
-  let IC = null;                                                    // the interceptor (null = normal play)
+  let IC = null, INTB = -1;                                          // INTB: when the banner started
+  const BNF = { I: ['111', '010', '010', '010', '111'], N: ['10001', '11001', '10101', '10011', '10001'], T: ['111', '010', '010', '010', '010'], E: ['111', '100', '110', '100', '111'], R: ['110', '101', '110', '101', '101'], C: ['111', '100', '100', '100', '111'], P: ['111', '101', '111', '100', '100'], D: ['110', '101', '101', '101', '110'], '!': ['010', '010', '010', '000', '010'] };                                                    // the interceptor (null = normal play)
   const dst = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) / VSQ);
   const doInt = (b) => {
-    IC = b; b.mode = 'int'; b.icT = 0; b.dn = -1; b.hd = 0; b.hdT = 0; b.vx *= 0.4; b.vy *= 0.4; b.bl = 0;
+    IC = b; INTB = performance.now(); b.mode = 'int'; b.icT = 0; b.dn = -1; b.hd = 0; b.hdT = 0; b.vx *= 0.4; b.vy *= 0.4; b.bl = 0;
     BALL.s = 'int'; BALL.free = 0; BALL.gx = BALL.gy = 0; BALL.vz = 0;
     for (const w of WRS) { w.st = 'ichase'; w.vx = w.vy = 0; w.bl = 0; w.eng = false; }
     DLH.mode = 'chase'; DLH.vx = DLH.vy = 0; DLH.bl = 0; DLH.mv = false;
@@ -1486,14 +1488,31 @@ return { buildDB, buildWR, buildTackle, buildLie, buildOL, OL_HX, buildFrames, m
 
     // smooth camera: follows the player at sub-pixel precision (device pixels), so diagonal motion never stair-steps.
     // The sprite stays at a steady spot relative to the screen; the field slides smoothly underneath.
+    { const zt = (camG > 0.001 || BALL.s === 'air') ? 1 : 0; camZ += (zt * (BALL.s === 'air' || camG > 0.35 ? 1 : 0) - camZ) * (1 - Math.exp(-(zt && (BALL.s === 'air' || camG > 0.35) ? 3.2 : 1.3) * dt)); zExtra = 1 + 1.1 * camZ * camZ * (3 - 2 * camZ); }   // push in while the ball is in the air and the receiver is making the catch, ease back out after
     const sc = scale(), vwA = cw / sc, vhA = ch / sc;
     lead += (P.vx * 0.22 - lead) * (1 - Math.exp(-5 * dt));
-    const aiming = P.aim > 0 && P.ball, flying = aiming || BALL.s === 'air' || BALL.s === 'bounce';
+    const aiming = P.aim > 0 && P.ball, flying = aiming || BALL.s === 'bounce';
     let fxT = BALL.x, fyT = BALL.y; if (aiming) { const G = aimGeom(P.x, P.y); fxT = G.ex; fyT = G.ey; }                    // the camera drifts toward a thrown ball, then back to the player
     camF += ((flying ? 1 : 0) - camF) * (1 - Math.exp(-(flying ? 2.5 : 1.6) * dt));
     const offX = Math.max(-vwA * 0.37, Math.min(vwA * 0.37, (fxT - P.x - lead) * camF * 0.75));   // never push the player off the edge
-    camX = P.x + lead + offX - vwA / 2;
-    camY = P.y - 10 + (fyT - P.y) * camF * 0.35 - vhA / 2;
+    const bX = P.x + lead + offX - vwA / 2, bY = P.y - 10 + (fyT - P.y) * camF * 0.35 - vhA / 2;
+    // a pass in the air: the camera leaves the QB and frames the ball together with the receiver who is running under it, then settles on whoever you control after the catch
+    const rcv = CR && (CR.st === 'track' || CR.st === 'catch' || CR.st === 'dive' || CR.st === 'dcatch') ? CR : null, air = BALL.s === 'air' || !!rcv;
+    camG += ((air ? 1 : 0) - camG) * (1 - Math.exp(-(air ? 4.5 : 1.7) * dt));
+    let dX = bX, dY = bY;
+    if (camG > 0.001 && !aiming) {
+      const ft = BALL.s === 'air' ? { x: rcv ? BALL.x * 0.5 + rcv.x * 0.5 : BALL.x, y: rcv ? BALL.y * 0.5 + rcv.y * 0.5 : BALL.y } : rcv ? { x: rcv.x, y: rcv.y } : null;   // the framing point: ball and receiver together
+      if (ft) { if (!camFoc || camG < 0.05) camFoc = { x: ft.x, y: ft.y }; else { const kf = 1 - Math.exp(-9 * dt); camFoc.x += (ft.x - camFoc.x) * kf; camFoc.y += (ft.y - camFoc.y) * kf; } }   // eased, so it never hops when the ball lands or is caught
+      if (camFoc) { dX = bX + (camFoc.x - 8 - vwA / 2 - bX) * camG; dY = bY + (camFoc.y - 6 - vhA / 2 - bY) * camG; }
+    }
+    // when the thing the camera follows jumps (the hike, the reset after a play) the view eases across instead of cutting: the jump is turned into an offset that a critically damped spring unwinds
+    if (camP) {
+      const jx = bX - camP.x, jy = bY - camP.y, jm = Math.hypot(jx, jy);
+      if (camG < 0.2 && jm > 90 * dt + 2.5) { camO.x -= jx; camO.y -= jy; camO.vx = camO.vy = 0; const tot = Math.hypot(camO.x, camO.y); camO.k = Math.max(4.2, Math.min(7, 420 / Math.max(1, tot))); }
+    }
+    camP = { x: bX, y: bY };
+    { const k = camO.k, k2 = k * k; for (const a of ['x', 'y']) { const v = a === 'x' ? 'vx' : 'vy'; camO[v] += (-k2 * camO[a] - 2 * k * camO[v]) * dt; camO[a] += camO[v] * dt; } }
+    camX = dX + camO.x * (1 - camG); camY = dY + camO.y * (1 - camG);
     clampCam();
 
     const sw = Math.min(cw / sc, WW), sh = Math.min(ch / sc, WH);
@@ -1513,6 +1532,17 @@ return { buildDB, buildWR, buildTackle, buildLie, buildOL, OL_HX, buildFrames, m
       for (const p of PYL) if (p.x > sx - 20 && p.x < sx + sw + 20) pylonShadowPixels(p, set);
       ctx.fillStyle = 'rgba(8,24,4,0.28)';
       for (const k of set) { const x = Math.floor(k / 4096), y = k % 4096; ctx.fillRect(X(x), Y(y), X(x + 1) - X(x), Y(y + 1) - Y(y)); }
+    }
+
+    {                                                                    // line of scrimmage (blue) and the first-down line 10 yards on (yellow): flat 2px lines on the art grid, like the yard lines, with a flag at each sideline
+      const los = Math.round(OL0.x) - 5;
+      const rc = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(X(x), Y(y), X(x + w) - X(x), Y(y + h) - Y(y)); };
+      const bar = (x, a, b) => {
+        rc(x, 34, 1, 168, a);
+        for (const y0 of [27, 206]) { rc(x - 1, y0, 3, 5, b); rc(x - 1, y0, 3, 1, a); rc(x, y0 + 1, 1, 4, a); }
+      };
+      bar(los, '#4a7fe0', '#2f5db5');
+      bar(los - 100, '#f2cf4a', '#d9a92a');
     }
     const px = P.x, py = P.y;
     if (P.aim > 0 && P.ball) {                                           // red landing spot on the grass (flat ellipse, pulses 1px)
@@ -1665,6 +1695,24 @@ return { buildDB, buildWR, buildTackle, buildLie, buildOL, OL_HX, buildFrames, m
       const q = (x, y, c) => { ctx.fillStyle = c; ctx.fillRect(X(x), Y(y), X(x + 1) - X(x), Y(y + 1) - Y(y)); };
       for (const [x, y] of pts) { q(x - 0.5, y + 0.5, 'rgba(10,30,5,0.3)'); q(x - 0.5, y - 0.5, '#ffffff'); }
     }
+
+    if (IC && IC.dn < 0) {                                              // red arrow bobbing over the man with the ball
+      const bob = Math.floor(performance.now() / 220) % 2, ax = Math.round(IC.x), ay = Math.round(IC.y) - 23 + bob;
+      const rc2 = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(X(x), Y(y), X(x + w) - X(x), Y(y + h) - Y(y)); };
+      rc2(ax - 2, ay, 5, 1, '#e8483a'); rc2(ax - 1, ay + 1, 3, 1, '#e8483a'); rc2(ax, ay + 2, 1, 1, '#e8483a');
+    }
+    if (INTB >= 0) {                                                    // INTERCEPTED! banner on the art pixel grid: flat colours, flashes, then blinks out
+      const tt = (performance.now() - INTB) / 1000;
+      if (tt < 2.6 && !(tt > 2.1 && Math.floor(tt * 10) % 2)) {
+        const txt = 'INTERCEPTED!', gws = [...txt].map(c => (BNF[c] || BNF['!'])[0].length + 1), w = gws.reduce((s, v) => s + v, 0) - 1;
+        const a0 = Math.round((cw / 2 - ox) / fx - w / 2), b0 = Math.round(8 + (sy < 20 ? 0 : 0)), ax0 = a0 - 3;
+        const gx = a => ox + Math.round(a * fx), gy = a => oy + Math.round(a * fy);
+        const R = (a, b, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(gx(a), gy(b), gx(a + ww) - gx(a), gy(b + hh) - gy(b)); };
+        R(ax0, b0, w + 6, 11, '#1d2b3a'); R(ax0, b0, w + 6, 1, '#e8483a'); R(ax0, b0 + 10, w + 6, 1, '#e8483a');
+        const col = tt < 0.6 && Math.floor(tt * 10) % 2 ? '#f4efe0' : '#e8483a';
+        [...txt].forEach((chh, i) => (BNF[chh] || BNF['!']).forEach((row, j) => [...row].forEach((c, k) => { if (c === '1') R(a0 + gws.slice(0, i).reduce((s, v) => s + v, 0) + k, b0 + 3 + j, 1, 1, col); })));
+      }
+    }
     if (P.ball && aimP.on) drawPassMode();
     if (joy.on) drawJoystick();
   }
@@ -1681,7 +1729,7 @@ return { buildDB, buildWR, buildTackle, buildLie, buildOL, OL_HX, buildFrames, m
     requestAnimationFrame(frame);
   }
   const follow = { ready: false };
-  let lead = 0, camF = 0;
+  let lead = 0, camF = 0, camG = 0, camZ = 0, camFoc = null, camP = null; const camO = { x: 0, y: 0, vx: 0, vy: 0, k: 6 };
   requestAnimationFrame(frame);
 
   // debug / test hooks
@@ -1695,6 +1743,7 @@ return { buildDB, buildWR, buildTackle, buildLie, buildOL, OL_HX, buildFrames, m
   window.__saf = () => ({ sees: SAF.sees, com: SAF.com, rdT: SAF.rdT, mode: SAF.mode, x: Math.round(SAF.x), y: Math.round(SAF.y), vx: SAF.vx, face: SAF.face, clk: SAF.clk });
   window.__int = () => IC ? { x: Math.round(IC.x), y: Math.round(IC.y), dn: IC.dn, t: +IC.icT.toFixed(2), who: DBS.indexOf(IC) } : null;
   window.__pick = (i) => doInt(DBS[i]);
+  window.__cswap = () => { CR = WR2; WR2.st = 'catch'; catchSwap(); };
   window.__lb = () => [MLB1, MLB2].map(b => ({ mode: b.mode, x: Math.round(b.x), y: Math.round(b.y), face: b.face }));
   window.__db3 = () => ({ mode: DB3.mode, x: DB3.x, y: DB3.y, vx: DB3.vx, face: DB3.face });
   window.__db = () => ({ mode: DBH.mode, x: DBH.x, y: DBH.y, vx: DBH.vx, face: DBH.face });
@@ -1708,7 +1757,7 @@ return { buildDB, buildWR, buildTackle, buildLie, buildOL, OL_HX, buildFrames, m
   window.__goals = () => GOALS.map(g => ({ ...g }));
   window.__ball = on => { P.ball = !!on; };
   window.__pyl = () => PYL.map(p => ({ x: p.x, y: p.y, th: p.th, lx: p.lx, ly: p.ly, vx: p.vx, vy: p.vy }));
-  window.__place = (x, y) => { P.x = x; P.y = y; P.vx = P.vy = 0; follow.ready = false; };
+  window.__place = (x, y) => { P.x = x; P.y = y; P.vx = P.vy = 0; follow.ready = false; camP = null; camO.x = camO.y = camO.vx = camO.vy = 0; };
 })();
 </script>
 </body>
